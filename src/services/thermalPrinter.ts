@@ -1287,7 +1287,7 @@ export function generatePaymentRecoverySlipHTML(
   paperWidth: '58mm' | '80mm' = '80mm'
 ): string {
   const is58mm = paperWidth === '58mm';
-  const contentWidthMm = is58mm ? '52mm' : '74mm';
+  const contentWidthMm = is58mm ? '48mm' : '70mm';
   const now = data.createdAt ? new Date(data.createdAt) : new Date();
   const dateFormatted = now.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
   const timeFormatted = now.toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit' });
@@ -1304,23 +1304,30 @@ export function generatePaymentRecoverySlipHTML(
         <style>
           @page {
             size: ${paperWidth} auto;
-            margin: 0;
+            margin: 0mm;
           }
-          body {
-            margin: 0;
-            padding: 0;
-            background: #ffffff;
+          * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          html, body {
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
             color: #000000 !important;
           }
           .receipt {
             width: ${contentWidthMm} !important;
             max-width: ${contentWidthMm} !important;
             margin: 0 auto;
-            padding: ${is58mm ? '3mm 1mm' : '5mm 2mm'};
+            padding: ${is58mm ? '3mm 1.5mm' : '4mm 2mm'};
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Courier New', monospace, sans-serif;
-            font-size: ${is58mm ? '11.5px' : '13px'};
+            font-size: ${is58mm ? '11px' : '12.5px'};
             line-height: 1.25;
             color: #000000;
+            overflow: hidden;
           }
           .store-name {
             font-size: ${is58mm ? '15px' : '18px'};
@@ -1351,16 +1358,26 @@ export function generatePaymentRecoverySlipHTML(
           .meta-row {
             display: flex;
             justify-content: space-between;
-            font-size: ${is58mm ? '10.5px' : '12px'};
+            align-items: baseline;
+            gap: 6px;
+            font-size: ${is58mm ? '10px' : '11.5px'};
             font-weight: 600;
             line-height: 1.35;
             margin-bottom: 2px;
+          }
+          .meta-row span:first-child {
+            flex-shrink: 0;
+          }
+          .meta-row span:last-child {
+            text-align: right;
+            word-break: break-word;
           }
           .grand-total-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: ${is58mm ? '13px' : '15px'};
+            gap: 6px;
+            font-size: ${is58mm ? '12.5px' : '14px'};
             font-weight: 900;
             margin: 5px 0 3px 0;
           }
