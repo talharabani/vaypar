@@ -28,6 +28,7 @@ import * as sqlite from '../../services/sqlite';
 import { printPaymentRecoverySlip } from '../../services/thermalPrinter';
 import { openWhatsAppAgingReminder, openWhatsAppPaymentReceipt } from '../../utils/invoiceShare';
 import { detectCountryCode, validateCustomerName, validateCustomerPhone } from '../../utils/phoneUtils';
+import { sanitizeDecimal } from '../../utils/inputSanitizers';
 
 // ─── Categories that support installment plans ───────────────────────────────
 const INSTALLMENT_CATEGORIES = new Set([
@@ -898,7 +899,7 @@ function AddTransactionModal({
                   placeholder="0"
                   placeholderTextColor={theme.textSecondary + '70'}
                   value={amount}
-                  onChangeText={setAmount}
+                  onChangeText={(txt) => setAmount(sanitizeDecimal(txt))}
                   keyboardType="numeric"
                   autoFocus
                 />

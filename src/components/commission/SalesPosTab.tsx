@@ -35,6 +35,7 @@ import {
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
+import { sanitizeDecimal } from '../../utils/inputSanitizers';
 
 export function SalesPosTab({
   businessId,
@@ -425,7 +426,7 @@ export function SalesPosTab({
                     keyboardType="numeric"
                     onChangeText={(txt) => {
                       const next = [...saleCharges];
-                      next[idx].rateText = txt;
+                      next[idx].rateText = sanitizeDecimal(txt);
                       setSaleCharges(next);
                     }}
                   />

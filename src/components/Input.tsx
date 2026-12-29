@@ -12,12 +12,14 @@ import {
     ViewStyle
 } from 'react-native';
 import { useTheme } from '../hooks/use-theme';
+import { sanitizeByKeyboardType, sanitizeDecimal, sanitizeDigits, sanitizePhone } from '../utils/inputSanitizers';
 
 interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
   secureTextEntry?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
+  inputModeFilter?: 'decimal' | 'digits' | 'phone' | 'text';
 }
 
 export function Input({ 
@@ -26,8 +28,10 @@ export function Input({
   secureTextEntry = false, 
   style, 
   containerStyle,
+  inputModeFilter,
   onBlur, 
   onFocus, 
+  onChangeText,
   ...rest 
 }: InputProps) {
   const theme = useTheme();
@@ -42,6 +46,21 @@ export function Input({
   const handleBlur = (e: any) => {
     setIsFocused(false);
     if (onBlur) onBlur(e);
+  };
+
+  const handleChangeText = (text: string) => {
+    if (!onChangeText) return;
+    const cleaned =
+      inputModeFilter === 'decimal'
+        ? sanitizeDecimal(text)
+        : inputModeFilter === 'digits'
+          ? sanitizeDigits(text)
+          : inputModeFilter === 'phone'
+            ? sanitizePhone(text)
+            : inputModeFilter === 'text'
+              ? text
+              : sanitizeByKeyboardType(text, rest.keyboardType);
+    onChangeText(cleaned);
   };
 
   const showPasswordToggle = secureTextEntry;
@@ -107,6 +126,7 @@ export function Input({
           secureTextEntry={isSecure}
           onFocus={handleFocus}
           onBlur={handleBlur}
+          onChangeText={handleChangeText}
           {...rest}
         />
         {showPasswordToggle && (
