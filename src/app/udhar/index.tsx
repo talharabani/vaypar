@@ -13,6 +13,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    useWindowDimensions,
 } from 'react-native';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -680,6 +681,9 @@ function AddTransactionModal({
   }) => void;
 }) {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
+  const isCompact = width < 560;
   const [type, setType] = useState<'debit' | 'credit'>(initialType);
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -815,42 +819,12 @@ function AddTransactionModal({
             showsVerticalScrollIndicator={true}
             keyboardShouldPersistTaps="handled"
           >
-            {/* Current Balance Status Bar */}
-            <View
-              style={[
-                s.currentBalBar,
-                {
-                  backgroundColor: currentBal > 0 ? '#DC262610' : '#16A34A10',
-                  borderColor: currentBal > 0 ? '#DC262630' : '#16A34A30',
-                },
-              ]}
-            >
-              <Ionicons
-                name={currentBal > 0 ? 'alert-circle' : 'checkmark-circle'}
-                size={18}
-                color={currentBal > 0 ? '#DC2626' : '#16A34A'}
-              />
-              <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: currentBal > 0 ? '#DC2626' : '#16A34A' }}>
-                  Current Outstanding Balance:
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 13.5,
-                    fontWeight: '900',
-                    color: currentBal > 0 ? '#DC2626' : '#16A34A',
-                    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-                  }}
-                >
-                  {formatPKR(Math.abs(currentBal))} {currentBal > 0 ? '(Receivable)' : currentBal < 0 ? '(Advance)' : '(Cleared)'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Transaction Type Selector */}
-            <View style={{ marginVertical: 12 }}>
-              <Text style={[s.fieldLabel, { color: theme.textSecondary }]}>TRANSACTION TYPE</Text>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+            <View style={isWide ? { flexDirection: 'row', gap: 20, alignItems: 'flex-start' } : { gap: 4 }}>
+              <View style={isWide ? { flex: 1.4 } : undefined}>
+                {/* Transaction Type Selector */}
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={[s.fieldLabel, { color: theme.textSecondary }]}>TRANSACTION TYPE</Text>
+                  <View style={{ flexDirection: isCompact ? 'column' : 'row', gap: 10, marginTop: 8 }}>
                 <TouchableOpacity
                   onPress={() => setType('debit')}
                   style={[
@@ -1026,30 +1000,69 @@ function AddTransactionModal({
               </View>
             </View>
 
-            {/* Live Balance Impact Preview */}
-            <View style={[s.impactBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                <Ionicons name="calculator-outline" size={14} color={theme.primary} />
-                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.primary, letterSpacing: 0.5 }}>
-                  LEDGER BALANCE IMPACT PREVIEW
-                </Text>
               </View>
-              <View style={s.impactRow}>
-                <Text style={[s.impactLabel, { color: theme.textSecondary }]}>Current Outstanding:</Text>
-                <Text style={[s.impactVal, { color: theme.text }]}>{formatPKR(currentBal)}</Text>
-              </View>
-              <View style={s.impactRow}>
-                <Text style={[s.impactLabel, { color: theme.textSecondary }]}>This Transaction:</Text>
-                <Text style={[s.impactVal, { color: type === 'debit' ? '#DC2626' : '#16A34A', fontWeight: '800' }]}>
-                  {type === 'debit' ? '+' : '-'}{formatPKR(parsedAmt)}
-                </Text>
-              </View>
-              <View style={[s.divider, { backgroundColor: theme.border }]} />
-              <View style={s.impactRow}>
-                <Text style={[s.impactGrandLabel, { color: theme.text }]}>New Outstanding Balance:</Text>
-                <Text style={[s.impactGrandVal, { color: newBal > 0 ? '#DC2626' : newBal < 0 ? '#16A34A' : theme.text }]}>
-                  {formatPKR(Math.abs(newBal))} {newBal > 0 ? '(Receivable)' : newBal < 0 ? '(Advance)' : '(Settled)'}
-                </Text>
+
+              <View style={isWide ? { flex: 1, gap: 12 } : { gap: 10 }}>
+                {/* Current Balance Status Bar */}
+                <View
+                  style={[
+                    s.currentBalBar,
+                    {
+                      marginVertical: 0,
+                      backgroundColor: currentBal > 0 ? '#DC262610' : '#16A34A10',
+                      borderColor: currentBal > 0 ? '#DC262630' : '#16A34A30',
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={currentBal > 0 ? 'alert-circle' : 'checkmark-circle'}
+                    size={18}
+                    color={currentBal > 0 ? '#DC2626' : '#16A34A'}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: currentBal > 0 ? '#DC2626' : '#16A34A' }}>
+                      Current Outstanding Balance
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: '900',
+                        marginTop: 2,
+                        color: currentBal > 0 ? '#DC2626' : '#16A34A',
+                        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+                      }}
+                    >
+                      {formatPKR(Math.abs(currentBal))} {currentBal > 0 ? '(Receivable)' : currentBal < 0 ? '(Advance)' : '(Cleared)'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Live Balance Impact Preview */}
+                <View style={[s.impactBox, { marginVertical: 0, backgroundColor: theme.background, borderColor: theme.border }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                    <Ionicons name="calculator-outline" size={14} color={theme.primary} />
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: theme.primary, letterSpacing: 0.5 }}>
+                      LEDGER BALANCE IMPACT PREVIEW
+                    </Text>
+                  </View>
+                  <View style={s.impactRow}>
+                    <Text style={[s.impactLabel, { color: theme.textSecondary }]}>Current Outstanding:</Text>
+                    <Text style={[s.impactVal, { color: theme.text }]}>{formatPKR(currentBal)}</Text>
+                  </View>
+                  <View style={s.impactRow}>
+                    <Text style={[s.impactLabel, { color: theme.textSecondary }]}>This Transaction:</Text>
+                    <Text style={[s.impactVal, { color: type === 'debit' ? '#DC2626' : '#16A34A', fontWeight: '800' }]}>
+                      {type === 'debit' ? '+' : '-'}{formatPKR(parsedAmt)}
+                    </Text>
+                  </View>
+                  <View style={[s.divider, { backgroundColor: theme.border }]} />
+                  <View style={s.impactRow}>
+                    <Text style={[s.impactGrandLabel, { color: theme.text }]}>New Outstanding Balance:</Text>
+                    <Text style={[s.impactGrandVal, { color: newBal > 0 ? '#DC2626' : newBal < 0 ? '#16A34A' : theme.text }]}>
+                      {formatPKR(Math.abs(newBal))} {newBal > 0 ? '(Receivable)' : newBal < 0 ? '(Advance)' : '(Settled)'}
+                    </Text>
+                  </View>
+                </View>
               </View>
             </View>
           </ScrollView>
@@ -2710,8 +2723,8 @@ const s = StyleSheet.create({
   },
   windowDialog: {
     width: '100%',
-    maxWidth: 620,
-    maxHeight: Platform.OS === 'web' ? ('88vh' as any) : '90%',
+    maxWidth: 940,
+    maxHeight: Platform.OS === 'web' ? ('92vh' as any) : '94%',
     borderRadius: 20,
     borderWidth: 1,
     overflow: 'hidden',
@@ -2838,6 +2851,7 @@ const s = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     padding: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   quickRecordBtn: {
     flexDirection: 'row',
@@ -2927,18 +2941,22 @@ const s = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     padding: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   quickAmountChip: {
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   channelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderWidth: 1,
     borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   impactBox: {
     borderWidth: 1,
