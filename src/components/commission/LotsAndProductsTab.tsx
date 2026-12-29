@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -26,7 +25,15 @@ import type {
   ProductGradeStockSummary,
   StockAdjustmentType,
 } from '../../services/commissionDb';
-import { formatPaisa, formatWeight, fromGrams, RateUnit, toGrams, toPaisa } from '../../services/commissionMath';
+import {
+  formatPaisa,
+  formatWeight,
+  fromGrams,
+  RateUnit,
+  toGrams,
+  toPaisa,
+  TrackingMode,
+} from '../../services/commissionMath';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
@@ -66,6 +73,7 @@ export function LotsAndProductsTab({
   const [prodName, setProdName] = useState('');
   const [prodCategory, setProdCategory] = useState('Grain');
   const [prodGradeName, setProdGradeName] = useState(activeGrades[0]?.name || 'A');
+  const [prodTrackingMode, setProdTrackingMode] = useState<TrackingMode>('weight');
   const [prodRateInput, setProdRateInput] = useState('');
   const [prodRateUnit, setProdRateUnit] = useState<RateUnit>('maund');
   const [prodMinMaunds, setProdMinMaunds] = useState('0');
@@ -92,6 +100,7 @@ export function LotsAndProductsTab({
   const [lotGradeName, setLotGradeName] = useState(activeGrades[0]?.name || 'A');
   const [lotGrossMaunds, setLotGrossMaunds] = useState('');
   const [lotGrossKg, setLotGrossKg] = useState('');
+  const [lotGrossQty, setLotGrossQty] = useState('');
   const [lotBags, setLotBags] = useState('');
   const [lotBardanaKg, setLotBardanaKg] = useState('0');
   const [lotKattKg, setLotKattKg] = useState('0');
@@ -123,7 +132,7 @@ export function LotsAndProductsTab({
       setStockSummary(sum);
     } catch (err) {
       console.error('[Commission Lots] Failed to load:', err);
-      Alert.alert('Error', 'Failed to load stock & lots.');
+      Alert.alert('Error', 'Failed to load inventory.');
     } finally {
       setLoading(false);
     }
@@ -140,6 +149,16 @@ export function LotsAndProductsTab({
     }
   }, [initialAction, loading]);
 
+  const handleLoadMandiTemplates = async () => {
+    try {
+      const added = await commissionDb.seedStandardMandiProducts(businessId);
+      await loadData();
+      Alert.alert('Mandi Items Loaded', added > 0 ? `Added ${added} standard Pakistani Mandi products.` : 'All standard Mandi products are already in your catalog.');
+    } catch {
+      Alert.alert('Error', 'Could not load standard Mandi items.');
+    }
+  };
+
   // ─── Product Handlers ──────────────────────────────────────────────────────
   const openProductModal = (prod?: CommissionProduct) => {
     if (prod) {
@@ -147,6 +166,7 @@ export function LotsAndProductsTab({
       setProdName(prod.name);
       setProdCategory(prod.category);
       setProdGradeName(prod.defaultGradeName);
+      setProdTrackingMode(prod.trackingMode || 'weight');
       setProdRateInput((prod.ratePaisa / 100).toString());
       setProdRateUnit(prod.rateUnit);
       const min = fromGrams(prod.minStockGrams, maundKg);
@@ -158,6 +178,7 @@ export function LotsAndProductsTab({
       setProdName('');
       setProdCategory('Grain');
       setProdGradeName(activeGrades[0]?.name || 'A');
+      setProdTrackingMode('weight');
       setProdRateInput('');
       setProdRateUnit('maund');
       setProdMinMaunds('0');
@@ -177,15 +198,20 @@ export function LotsAndProductsTab({
       Alert.alert('Invalid Rate', 'Enter a valid rate in PKR.');
       return;
     }
-    const minGrams = toGrams(parseFloat(prodMinMaunds || '0'), parseFloat(prodMinKg || '0'), maundKg);
+    const minGrams =
+      prodTrackingMode === 'quantity'
+        ? Math.max(0, Math.round(parseFloat(prodMinKg || '0')))
+        : toGrams(parseFloat(prodMinMaunds || '0'), parseFloat(prodMinKg || '0'), maundKg);
+
     try {
       await commissionDb.upsertCommissionProduct(businessId, {
         id: editingProduct?.id,
         name: prodName.trim(),
         category: prodCategory.trim() || 'Grain',
         defaultGradeName: prodGradeName,
+        trackingMode: prodTrackingMode,
         ratePaisa: toPaisa(rateNum),
-        rateUnit: prodRateUnit,
+        rateUnit: prodTrackingMode === 'quantity' ? 'unit' : prodRateUnit,
         minStockGrams: minGrams,
         notes: prodNotes.trim(),
       });
@@ -254,34 +280,38 @@ export function LotsAndProductsTab({
     setLotGradeName(products[0]?.defaultGradeName || activeGrades[0]?.name || 'A');
     setLotGrossMaunds('');
     setLotGrossKg('');
+    setLotGrossQty('');
     setLotBags('');
     setLotBardanaKg('0');
     setLotKattKg('0');
     setLotPurchaseRate('');
-    setLotPurchaseUnit('maund');
+    setLotPurchaseUnit(products[0]?.rateUnit || 'maund');
     setLotVehicle('');
     setLotNotes('');
     setLotModalOpen(true);
   };
 
-  const grossGramsPreview = toGrams(parseFloat(lotGrossMaunds || '0'), parseFloat(lotGrossKg || '0'), maundKg);
-  const bardanaGramsPreview = toGrams(0, parseFloat(lotBardanaKg || '0'), maundKg);
-  const kattGramsPreview = toGrams(0, parseFloat(lotKattKg || '0'), maundKg);
+  const selectedLotProduct = products.find((p) => p.id === lotProductId);
+  const isQtyLot = selectedLotProduct?.trackingMode === 'quantity';
+  const grossGramsPreview = isQtyLot
+    ? Math.max(0, Math.round(parseFloat(lotGrossQty || '0')))
+    : toGrams(parseFloat(lotGrossMaunds || '0'), parseFloat(lotGrossKg || '0'), maundKg);
+  const bardanaGramsPreview = isQtyLot ? 0 : toGrams(0, parseFloat(lotBardanaKg || '0'), maundKg);
+  const kattGramsPreview = isQtyLot ? 0 : toGrams(0, parseFloat(lotKattKg || '0'), maundKg);
   const netGramsPreview = Math.max(0, grossGramsPreview - bardanaGramsPreview - kattGramsPreview);
 
   const handleSaveLot = async () => {
-    const product = products.find((p) => p.id === lotProductId);
-    if (!product) {
+    if (!selectedLotProduct) {
       Alert.alert('Select Product', 'Please create and select a product first.');
       return;
     }
     const supplier = parties.find((p) => p.id === lotSupplierId);
     if (lotOwnership === 'commission' && !supplier) {
-      Alert.alert('Select Farmer / Supplier', 'Consignment (commission) stock requires a farmer / supplier.');
+      Alert.alert('Select Farmer / Supplier', 'Consignment stock requires a farmer / supplier.');
       return;
     }
     if (netGramsPreview <= 0) {
-      Alert.alert('Invalid Weight', 'Net weight after deductions must be greater than 0.');
+      Alert.alert('Invalid Quantity/Weight', 'Net stock must be greater than 0.');
       return;
     }
 
@@ -290,16 +320,17 @@ export function LotsAndProductsTab({
         lotDate,
         supplierId: supplier?.id || '',
         supplierName: supplier?.name || '',
-        productId: product.id,
-        productName: product.name,
+        productId: selectedLotProduct.id,
+        productName: selectedLotProduct.name,
         gradeName: lotGradeName,
         ownership: lotOwnership,
+        trackingMode: selectedLotProduct.trackingMode || 'weight',
         grossGrams: grossGramsPreview,
         bagCount: parseInt(lotBags || '0', 10) || 0,
         bardanaDeductionGrams: bardanaGramsPreview,
         kattDeductionGrams: kattGramsPreview,
         purchaseRatePaisa: lotPurchaseRate ? toPaisa(parseFloat(lotPurchaseRate)) : 0,
-        purchaseRateUnit: lotPurchaseUnit,
+        purchaseRateUnit: isQtyLot ? 'unit' : lotPurchaseUnit,
         vehicleNumber: lotVehicle.trim(),
         notes: lotNotes.trim(),
       });
@@ -313,13 +344,16 @@ export function LotsAndProductsTab({
   // ─── Adjustment Handler ────────────────────────────────────────────────────
   const handleSaveAdjustment = async () => {
     if (!adjModalLot) return;
-    const grams = toGrams(parseFloat(adjMaunds || '0'), parseFloat(adjKg || '0'), maundKg);
+    const grams =
+      adjModalLot.trackingMode === 'quantity'
+        ? Math.max(0, Math.round(parseFloat(adjKg || '0')))
+        : toGrams(parseFloat(adjMaunds || '0'), parseFloat(adjKg || '0'), maundKg);
     if (grams <= 0) {
-      Alert.alert('Invalid Weight', 'Enter weight greater than 0.');
+      Alert.alert('Invalid Amount', 'Enter quantity/weight greater than 0.');
       return;
     }
     if (!adjReason.trim()) {
-      Alert.alert('Reason Required', 'Please enter a reason for this stock adjustment.');
+      Alert.alert('Reason Required', 'Please enter a reason for this adjustment.');
       return;
     }
     const delta = adjType === 'adjustment' && adjDirection === 'add' ? grams : -grams;
@@ -339,12 +373,15 @@ export function LotsAndProductsTab({
     }
   };
 
+  const formatLotMeasure = (val: number, mode?: TrackingMode) =>
+    mode === 'quantity' ? `${val} pcs / bags` : formatWeight(val, maundKg, settings.language);
+
   const filteredLots = lots.filter((l) => ownershipFilter === 'all' || l.ownership === ownershipFilter);
   const farmers = parties.filter((p) => p.role === 'farmer' || p.role === 'both');
 
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-      {/* Sub-section switcher + Action buttons */}
+      {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={styles.pillRow}>
           {(['lots', 'products', 'parties'] as SubSection[]).map((sec) => (
@@ -359,13 +396,14 @@ export function LotsAndProductsTab({
                 },
               ]}
             >
-              <Text style={{ color: section === sec ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                {sec === 'lots' ? 'Stock Lots' : sec === 'products' ? `Products (${products.length})` : `Parties (${parties.length})`}
+              <Text style={{ color: section === sec ? '#FFF' : theme.text, fontWeight: '700', fontSize: 13 }}>
+                {sec === 'lots' ? 'Stock Lots' : sec === 'products' ? `Products (${products.length})` : `Farmers & Buyers (${parties.length})`}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
         <View style={styles.actionBtns}>
+          <Button title="Load Mandi Items" size="small" variant="outline" onPress={handleLoadMandiTemplates} />
           <Button title="+ Party" size="small" variant="outline" onPress={() => openPartyModal()} />
           <Button title="+ Product" size="small" variant="outline" onPress={() => openProductModal()} />
           <Button title="+ Stock-In" size="small" onPress={openLotModal} />
@@ -376,43 +414,42 @@ export function LotsAndProductsTab({
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : section === 'lots' ? (
         <View style={{ gap: 14 }}>
-          {/* Stock Summary by Product & Grade */}
           {stockSummary.length > 0 && (
             <Card style={styles.card}>
-              <Text style={[styles.sectionHeading, { color: theme.text }]}>Available Stock by Product & Grade</Text>
+              <Text style={[styles.sectionHeading, { color: theme.text }]}>Available Inventory by Product & Grade</Text>
               <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
-                {stockSummary.map((s) => (
-                  <View
-                    key={`${s.productId}_${s.gradeName}`}
-                    style={[
-                      styles.summaryTile,
-                      {
-                        borderColor: s.isLowStock ? theme.danger : theme.border,
-                        backgroundColor: s.isLowStock ? theme.danger + '10' : theme.background,
-                      },
-                    ]}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>
-                        {s.productName} · Grade {s.gradeName}
+                {stockSummary.map((s) => {
+                  const prod = products.find((p) => p.id === s.productId);
+                  return (
+                    <View
+                      key={`${s.productId}_${s.gradeName}`}
+                      style={[
+                        styles.summaryTile,
+                        {
+                          borderColor: s.isLowStock ? theme.danger : theme.border,
+                          backgroundColor: s.isLowStock ? theme.danger + '10' : theme.background,
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>
+                          {s.productName} · Grade {s.gradeName}
+                        </Text>
+                        {s.isLowStock && <Text style={{ fontSize: 10, fontWeight: '800', color: theme.danger }}>LOW STOCK</Text>}
+                      </View>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: theme.primary, marginTop: 4 }}>
+                        {formatLotMeasure(s.totalRemainingGrams, prod?.trackingMode)}
                       </Text>
-                      {s.isLowStock && (
-                        <Text style={{ fontSize: 10, fontWeight: '800', color: theme.danger }}>LOW STOCK</Text>
-                      )}
+                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                        {s.lotCount} active lot{s.lotCount === 1 ? '' : 's'}
+                      </Text>
                     </View>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: theme.primary, marginTop: 4 }}>
-                      {formatWeight(s.totalRemainingGrams, maundKg, settings.language)}
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
-                      {s.lotCount} active lot{s.lotCount === 1 ? '' : 's'}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             </Card>
           )}
 
-          {/* Filter by Ownership */}
           <View style={styles.pillRow}>
             {(['all', 'commission', 'own'] as const).map((f) => (
               <TouchableOpacity
@@ -426,8 +463,8 @@ export function LotsAndProductsTab({
                   },
                 ]}
               >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: ownershipFilter === f ? '#1A1A1A' : theme.textSecondary }}>
-                  {f === 'all' ? 'All Lots' : f === 'commission' ? 'Commission (Consignment)' : 'Own Stock'}
+                <Text style={{ fontSize: 12, fontWeight: '700', color: ownershipFilter === f ? '#1A1A1A' : theme.textSecondary }}>
+                  {f === 'all' ? 'All Lots' : f === 'commission' ? 'Commission (Farmer)' : 'Own Stock'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -435,10 +472,10 @@ export function LotsAndProductsTab({
 
           {filteredLots.length === 0 ? (
             <Card style={styles.emptyCard}>
-              <Ionicons name="cube-outline" size={34} color={theme.textMuted} />
+              <Ionicons name="cube-outline" size={38} color={theme.textMuted} />
               <Text style={[styles.emptyTitle, { color: theme.text }]}>No Stock Lots Yet</Text>
               <Text style={{ color: theme.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 4 }}>
-                Add a product and a party first, then tap "+ Stock-In" to record your first grain lot.
+                Tap "Load Mandi Items" to add standard grain & bag products, then tap "+ Stock-In" to record stock.
               </Text>
             </Card>
           ) : (
@@ -447,9 +484,7 @@ export function LotsAndProductsTab({
                 <Card key={lot.id} style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}>
                   <View style={styles.lotHeader}>
                     <View>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>
-                        {lot.slipNumber} · {lot.lotDate}
-                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{lot.slipNumber} · {lot.lotDate}</Text>
                       <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text, marginTop: 2 }}>
                         {lot.productName} (Grade {lot.gradeName})
                       </Text>
@@ -477,14 +512,12 @@ export function LotsAndProductsTab({
                   <View style={[styles.weightBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
                     <View style={styles.weightCol}>
                       <Text style={{ fontSize: 10, color: theme.textMuted }}>NET IN</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>
-                        {formatWeight(lot.netGrams, maundKg)}
-                      </Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{formatLotMeasure(lot.netGrams, lot.trackingMode)}</Text>
                     </View>
                     <View style={styles.weightCol}>
                       <Text style={{ fontSize: 10, color: theme.textMuted }}>REMAINING</Text>
                       <Text style={{ fontSize: 13, fontWeight: '800', color: lot.remainingGrams > 0 ? theme.success : theme.danger }}>
-                        {formatWeight(lot.remainingGrams, maundKg)}
+                        {formatLotMeasure(lot.remainingGrams, lot.trackingMode)}
                       </Text>
                     </View>
                   </View>
@@ -513,7 +546,10 @@ export function LotsAndProductsTab({
           {products.length === 0 ? (
             <Card style={styles.emptyCard}>
               <Text style={[styles.emptyTitle, { color: theme.text }]}>No Products Added</Text>
-              <Button title="+ Add Crop / Product" onPress={() => openProductModal()} style={{ marginTop: 10 }} />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <Button title="Load Standard Mandi Items" variant="outline" onPress={handleLoadMandiTemplates} />
+                <Button title="+ Add Product" onPress={() => openProductModal()} />
+              </View>
             </Card>
           ) : (
             products.map((p) => (
@@ -523,8 +559,7 @@ export function LotsAndProductsTab({
                     {p.name} <Text style={{ fontSize: 12, color: theme.textSecondary }}>({p.category})</Text>
                   </Text>
                   <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-                    Default Grade: {p.defaultGradeName} · Rate: {formatPaisa(p.ratePaisa)} / {p.rateUnit}
-                    {p.minStockGrams > 0 ? ` · Min Stock: ${formatWeight(p.minStockGrams, maundKg)}` : ''}
+                    Mode: {p.trackingMode === 'quantity' ? 'Quantity (Pcs/Bags)' : 'Weight (Maund/Kg/Ton)'} · Grade: {p.defaultGradeName} · Rate: {formatPaisa(p.ratePaisa)} / {p.rateUnit}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => openProductModal(p)} style={{ padding: 6 }}>
@@ -569,101 +604,131 @@ export function LotsAndProductsTab({
         </View>
       )}
 
-      {/* ─── Product Modal ─── */}
-      <Modal visible={productModalOpen} transparent animationType="fade" onRequestClose={() => setProductModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                {editingProduct ? 'Edit Product' : 'Add Crop / Product'}
-              </Text>
-              <Input label="Product Name" value={prodName} onChangeText={setProdName} placeholder="e.g. Wheat (Gandum)" />
-              <Input label="Category" value={prodCategory} onChangeText={setProdCategory} placeholder="Grain" />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Default Quality Grade</Text>
-              <View style={styles.pillRow}>
-                {activeGrades.map((g) => (
-                  <TouchableOpacity
-                    key={g.id}
-                    onPress={() => setProdGradeName(g.name)}
-                    style={[
-                      styles.smallChip,
-                      {
-                        backgroundColor: prodGradeName === g.name ? theme.primary : theme.background,
-                        borderColor: prodGradeName === g.name ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: prodGradeName === g.name ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                      {g.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Rate (PKR)" value={prodRateInput} onChangeText={setProdRateInput} keyboardType="numeric" placeholder="4000" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>Rate Unit</Text>
+      {/* ─── FULL-SCREEN Product Modal ─── */}
+      <Modal visible={productModalOpen} transparent={false} animationType="slide" onRequestClose={() => setProductModalOpen(false)}>
+        <View style={[styles.fullModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>{editingProduct ? 'Edit Product' : 'Add Mandi / Commission Product'}</Text>
+              <TouchableOpacity onPress={() => setProductModalOpen(false)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }} showsVerticalScrollIndicator={false}>
+              <View style={isDesktop ? styles.twoCol : undefined}>
+                <View style={isDesktop ? { flex: 1 } : undefined}>
+                  <Input label="Product Name" value={prodName} onChangeText={setProdName} placeholder="e.g. Wheat (Gandum)" />
+                  <Input label="Category" value={prodCategory} onChangeText={setProdCategory} placeholder="Grain, Produce, Agri Input..." />
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Tracking Mode</Text>
                   <View style={styles.pillRow}>
-                    {(['maund', 'kg'] as RateUnit[]).map((u) => (
+                    {(['weight', 'quantity'] as TrackingMode[]).map((tm) => (
                       <TouchableOpacity
-                        key={u}
-                        onPress={() => setProdRateUnit(u)}
+                        key={tm}
+                        onPress={() => {
+                          setProdTrackingMode(tm);
+                          setProdRateUnit(tm === 'quantity' ? 'unit' : 'maund');
+                        }}
                         style={[
                           styles.smallChip,
                           {
                             flex: 1,
                             alignItems: 'center',
-                            backgroundColor: prodRateUnit === u ? theme.primary : theme.background,
-                            borderColor: prodRateUnit === u ? theme.primary : theme.border,
+                            backgroundColor: prodTrackingMode === tm ? theme.primary : theme.background,
+                            borderColor: prodTrackingMode === tm ? theme.primary : theme.border,
                           },
                         ]}
                       >
-                        <Text style={{ color: prodRateUnit === u ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                          /{u}
+                        <Text style={{ color: prodTrackingMode === tm ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                          {tm === 'weight' ? 'Weight (Maund / Kg / Ton)' : 'Quantity (Bags / Pieces)'}
                         </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Default Quality Grade</Text>
+                  <View style={styles.pillRow}>
+                    {activeGrades.map((g) => (
+                      <TouchableOpacity
+                        key={g.id}
+                        onPress={() => setProdGradeName(g.name)}
+                        style={[
+                          styles.smallChip,
+                          {
+                            backgroundColor: prodGradeName === g.name ? theme.primary : theme.background,
+                            borderColor: prodGradeName === g.name ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: prodGradeName === g.name ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{g.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 </View>
-              </View>
 
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Minimum Stock Alert (Optional)</Text>
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Maunds" value={prodMinMaunds} onChangeText={setProdMinMaunds} keyboardType="numeric" />
+                <View style={isDesktop ? { flex: 1 } : undefined}>
+                  <Input label="Default Rate (PKR)" value={prodRateInput} onChangeText={setProdRateInput} keyboardType="numeric" placeholder="4000" />
+                  {prodTrackingMode === 'weight' && (
+                    <>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>Rate Unit</Text>
+                      <View style={styles.pillRow}>
+                        {(['maund', 'kg', 'ton'] as RateUnit[]).map((u) => (
+                          <TouchableOpacity
+                            key={u}
+                            onPress={() => setProdRateUnit(u)}
+                            style={[
+                              styles.smallChip,
+                              {
+                                flex: 1,
+                                alignItems: 'center',
+                                backgroundColor: prodRateUnit === u ? theme.primary : theme.background,
+                                borderColor: prodRateUnit === u ? theme.primary : theme.border,
+                              },
+                            ]}
+                          >
+                            <Text style={{ color: prodRateUnit === u ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>/{u}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </>
+                  )}
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>
+                    {prodTrackingMode === 'quantity' ? 'Minimum Stock Alert (Pcs/Bags)' : 'Minimum Stock Alert (Optional)'}
+                  </Text>
+                  <View style={styles.twoCol}>
+                    {prodTrackingMode === 'weight' && (
+                      <View style={{ flex: 1 }}><Input label="Maunds" value={prodMinMaunds} onChangeText={setProdMinMaunds} keyboardType="numeric" /></View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Input label={prodTrackingMode === 'quantity' ? 'Min Qty' : 'Kg'} value={prodMinKg} onChangeText={setProdMinKg} keyboardType="numeric" />
+                    </View>
+                  </View>
+                  <Input label="Notes" value={prodNotes} onChangeText={setProdNotes} placeholder="Optional notes" />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Input label="Kg" value={prodMinKg} onChangeText={setProdMinKg} keyboardType="numeric" />
-                </View>
-              </View>
-
-              <Input label="Notes" value={prodNotes} onChangeText={setProdNotes} placeholder="Optional notes" />
-
-              <View style={styles.modalFooter}>
-                <Button title="Cancel" variant="outline" onPress={() => setProductModalOpen(false)} style={{ flex: 1 }} />
-                <Button title="Save Product" onPress={handleSaveProduct} style={{ flex: 1 }} />
               </View>
             </ScrollView>
-          </Card>
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setProductModalOpen(false)} style={{ flex: 1 }} />
+              <Button title="Save Product" onPress={handleSaveProduct} style={{ flex: 1 }} />
+            </View>
+          </View>
         </View>
       </Modal>
 
-      {/* ─── Party Modal ─── */}
-      <Modal visible={partyModalOpen} transparent animationType="fade" onRequestClose={() => setPartyModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                {editingParty ? 'Edit Party' : 'Add Buyer / Farmer'}
-              </Text>
+      {/* ─── FULL-SCREEN Party Modal ─── */}
+      <Modal visible={partyModalOpen} transparent={false} animationType="slide" onRequestClose={() => setPartyModalOpen(false)}>
+        <View style={[styles.fullModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>{editingParty ? 'Edit Party' : 'Add Buyer / Farmer'}</Text>
+              <TouchableOpacity onPress={() => setPartyModalOpen(false)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }} showsVerticalScrollIndicator={false}>
               <Input label="Full Name" value={partyName} onChangeText={setPartyName} placeholder="e.g. Haji Ali Muhammad" />
-              <Input label="Phone" value={partyPhone} onChangeText={setPartyPhone} placeholder="0300-1234567" keyboardType="phone-pad" />
-              <Input label="Village / City" value={partyVillage} onChangeText={setPartyVillage} placeholder="e.g. Chak 45" />
-
+              <View style={isDesktop ? styles.twoCol : undefined}>
+                <View style={isDesktop ? { flex: 1 } : undefined}><Input label="Phone" value={partyPhone} onChangeText={setPartyPhone} placeholder="0300-1234567" keyboardType="phone-pad" /></View>
+                <View style={isDesktop ? { flex: 1 } : undefined}><Input label="Village / City" value={partyVillage} onChangeText={setPartyVillage} placeholder="e.g. Chak 45" /></View>
+              </View>
               <Text style={[styles.label, { color: theme.textSecondary }]}>Role</Text>
               <View style={styles.pillRow}>
                 {(['buyer', 'farmer', 'both'] as PartyRole[]).map((r) => (
@@ -680,312 +745,276 @@ export function LotsAndProductsTab({
                       },
                     ]}
                   >
-                    <Text style={{ color: partyRole === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                      {r.toUpperCase()}
-                    </Text>
+                    <Text style={{ color: partyRole === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{r.toUpperCase()}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
-
               {!editingParty && (
-                <>
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>Opening Balance (PKR)</Text>
-                  <View style={styles.twoCol}>
-                    <View style={{ flex: 1 }}>
-                      <Input label="Amount" value={partyOpenAmt} onChangeText={setPartyOpenAmt} keyboardType="numeric" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.label, { color: theme.textSecondary }]}>Balance Type</Text>
-                      <View style={styles.pillRow}>
-                        {(['lena', 'dena'] as const).map((d) => (
-                          <TouchableOpacity
-                            key={d}
-                            onPress={() => setPartyOpenDir(d)}
-                            style={[
-                              styles.smallChip,
-                              {
-                                flex: 1,
-                                alignItems: 'center',
-                                backgroundColor: partyOpenDir === d ? theme.primary : theme.background,
-                                borderColor: partyOpenDir === d ? theme.primary : theme.border,
-                              },
-                            ]}
-                          >
-                            <Text style={{ color: partyOpenDir === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                              {d === 'lena' ? 'Lena' : 'Dena'}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    </View>
-                  </View>
-                </>
-              )}
-
-              <Input label="Notes" value={partyNotes} onChangeText={setPartyNotes} placeholder="Optional notes" />
-
-              <View style={styles.modalFooter}>
-                <Button title="Cancel" variant="outline" onPress={() => setPartyModalOpen(false)} style={{ flex: 1 }} />
-                <Button title="Save Party" onPress={handleSaveParty} style={{ flex: 1 }} />
-              </View>
-            </ScrollView>
-          </Card>
-        </View>
-      </Modal>
-
-      {/* ─── Stock-In Lot Modal ─── */}
-      <Modal visible={lotModalOpen} transparent animationType="fade" onRequestClose={() => setLotModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, maxHeight: '90%' }]}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>Stock-In (New Lot)</Text>
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Stock Ownership</Text>
-              <View style={styles.pillRow}>
-                {(['commission', 'own'] as LotOwnership[]).map((ow) => (
-                  <TouchableOpacity
-                    key={ow}
-                    onPress={() => setLotOwnership(ow)}
-                    style={[
-                      styles.smallChip,
-                      {
-                        flex: 1,
-                        alignItems: 'center',
-                        backgroundColor: lotOwnership === ow ? theme.primary : theme.background,
-                        borderColor: lotOwnership === ow ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: lotOwnership === ow ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                      {ow === 'commission' ? 'Commission (Farmer)' : 'Own Stock'}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Input label="Date (YYYY-MM-DD)" value={lotDate} onChangeText={setLotDate} />
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Farmer / Supplier</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                <View style={styles.pillRow}>
-                  {farmers.map((f) => (
-                    <TouchableOpacity
-                      key={f.id}
-                      onPress={() => setLotSupplierId(f.id)}
-                      style={[
-                        styles.smallChip,
-                        {
-                          backgroundColor: lotSupplierId === f.id ? theme.primary : theme.background,
-                          borderColor: lotSupplierId === f.id ? theme.primary : theme.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: lotSupplierId === f.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                        {f.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </ScrollView>
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Product</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                <View style={styles.pillRow}>
-                  {products.map((p) => (
-                    <TouchableOpacity
-                      key={p.id}
-                      onPress={() => {
-                        setLotProductId(p.id);
-                        setLotGradeName(p.defaultGradeName);
-                      }}
-                      style={[
-                        styles.smallChip,
-                        {
-                          backgroundColor: lotProductId === p.id ? theme.primary : theme.background,
-                          borderColor: lotProductId === p.id ? theme.primary : theme.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: lotProductId === p.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                        {p.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </ScrollView>
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Quality Grade</Text>
-              <View style={styles.pillRow}>
-                {activeGrades.map((g) => (
-                  <TouchableOpacity
-                    key={g.id}
-                    onPress={() => setLotGradeName(g.name)}
-                    style={[
-                      styles.smallChip,
-                      {
-                        backgroundColor: lotGradeName === g.name ? theme.primary : theme.background,
-                        borderColor: lotGradeName === g.name ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: lotGradeName === g.name ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                      {g.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Gross Weight (1 Maund = {maundKg} kg)</Text>
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Maunds" value={lotGrossMaunds} onChangeText={setLotGrossMaunds} keyboardType="numeric" placeholder="0" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input label="Kg" value={lotGrossKg} onChangeText={setLotGrossKg} keyboardType="numeric" placeholder="0" />
-                </View>
-              </View>
-
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Bags (Bori, optional)" value={lotBags} onChangeText={setLotBags} keyboardType="numeric" placeholder="0" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input label="Bardana Deduct (kg)" value={lotBardanaKg} onChangeText={setLotBardanaKg} keyboardType="numeric" placeholder="0" />
-                </View>
-              </View>
-
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Katt / Moisture (kg)" value={lotKattKg} onChangeText={setLotKattKg} keyboardType="numeric" placeholder="0" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input label="Vehicle Number" value={lotVehicle} onChangeText={setLotVehicle} placeholder="e.g. LHR-4412" />
-                </View>
-              </View>
-
-              {lotOwnership === 'own' && (
                 <View style={styles.twoCol}>
+                  <View style={{ flex: 1 }}><Input label="Opening Balance (PKR)" value={partyOpenAmt} onChangeText={setPartyOpenAmt} keyboardType="numeric" /></View>
                   <View style={{ flex: 1 }}>
-                    <Input label="Purchase Rate (PKR)" value={lotPurchaseRate} onChangeText={setLotPurchaseRate} keyboardType="numeric" placeholder="3800" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>Rate Unit</Text>
+                    <Text style={[styles.label, { color: theme.textSecondary }]}>Balance Type</Text>
                     <View style={styles.pillRow}>
-                      {(['maund', 'kg'] as RateUnit[]).map((u) => (
+                      {(['lena', 'dena'] as const).map((d) => (
                         <TouchableOpacity
-                          key={u}
-                          onPress={() => setLotPurchaseUnit(u)}
+                          key={d}
+                          onPress={() => setPartyOpenDir(d)}
                           style={[
                             styles.smallChip,
                             {
                               flex: 1,
                               alignItems: 'center',
-                              backgroundColor: lotPurchaseUnit === u ? theme.primary : theme.background,
-                              borderColor: lotPurchaseUnit === u ? theme.primary : theme.border,
+                              backgroundColor: partyOpenDir === d ? theme.primary : theme.background,
+                              borderColor: partyOpenDir === d ? theme.primary : theme.border,
                             },
                           ]}
                         >
-                          <Text style={{ color: lotPurchaseUnit === u ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                            /{u}
-                          </Text>
+                          <Text style={{ color: partyOpenDir === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{d === 'lena' ? 'Lena' : 'Dena'}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                   </View>
                 </View>
               )}
-
-              <View style={[styles.netPreview, { backgroundColor: theme.primary + '12', borderColor: theme.primary + '30' }]}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>Net Stock Weight:</Text>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: theme.primary }}>
-                  {formatWeight(netGramsPreview, maundKg)}
-                </Text>
-              </View>
-
-              <Input label="Notes" value={lotNotes} onChangeText={setLotNotes} placeholder="Optional notes" />
-
-              <View style={styles.modalFooter}>
-                <Button title="Cancel" variant="outline" onPress={() => setLotModalOpen(false)} style={{ flex: 1 }} />
-                <Button title="Save Stock-In" onPress={handleSaveLot} style={{ flex: 1 }} />
-              </View>
+              <Input label="Notes" value={partyNotes} onChangeText={setPartyNotes} placeholder="Optional notes" />
             </ScrollView>
-          </Card>
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setPartyModalOpen(false)} style={{ flex: 1 }} />
+              <Button title="Save Party" onPress={handleSaveParty} style={{ flex: 1 }} />
+            </View>
+          </View>
         </View>
       </Modal>
 
-      {/* ─── Shortage / Adjustment Modal ─── */}
-      <Modal visible={!!adjModalLot} transparent animationType="fade" onRequestClose={() => setAdjModalLot(null)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <Text style={[styles.modalTitle, { color: theme.text }]}>
-              Adjust Lot {adjModalLot?.slipNumber}
-            </Text>
-            <Text style={{ fontSize: 12, color: theme.textSecondary, marginBottom: 10 }}>
-              Current remaining: {adjModalLot ? formatWeight(adjModalLot.remainingGrams, maundKg) : ''}
-            </Text>
-
-            <View style={styles.pillRow}>
-              {(['shortage', 'wastage', 'adjustment'] as StockAdjustmentType[]).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  onPress={() => setAdjType(t)}
-                  style={[
-                    styles.smallChip,
-                    {
-                      flex: 1,
-                      alignItems: 'center',
-                      backgroundColor: adjType === t ? theme.primary : theme.background,
-                      borderColor: adjType === t ? theme.primary : theme.border,
-                    },
-                  ]}
-                >
-                  <Text style={{ color: adjType === t ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                    {t.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+      {/* ─── FULL-SCREEN Stock-In Lot Modal ─── */}
+      <Modal visible={lotModalOpen} transparent={false} animationType="slide" onRequestClose={() => setLotModalOpen(false)}>
+        <View style={[styles.fullModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>Stock-In (New Lot)</Text>
+              <TouchableOpacity onPress={() => setLotModalOpen(false)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
             </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }} showsVerticalScrollIndicator={false}>
+              <View style={isDesktop ? styles.twoCol : undefined}>
+                <View style={isDesktop ? { flex: 1 } : undefined}>
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Stock Ownership</Text>
+                  <View style={styles.pillRow}>
+                    {(['commission', 'own'] as LotOwnership[]).map((ow) => (
+                      <TouchableOpacity
+                        key={ow}
+                        onPress={() => setLotOwnership(ow)}
+                        style={[
+                          styles.smallChip,
+                          {
+                            flex: 1,
+                            alignItems: 'center',
+                            backgroundColor: lotOwnership === ow ? theme.primary : theme.background,
+                            borderColor: lotOwnership === ow ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: lotOwnership === ow ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                          {ow === 'commission' ? 'Commission (Farmer)' : 'Own Stock'}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
 
-            {adjType === 'adjustment' && (
+                  <Input label="Date (YYYY-MM-DD)" value={lotDate} onChangeText={setLotDate} />
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[styles.label, { color: theme.textSecondary }]}>Farmer / Supplier</Text>
+                    <TouchableOpacity onPress={() => { setLotModalOpen(false); openPartyModal(); }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.primary }}>+ Add Farmer</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.pillRow}>
+                    {farmers.length === 0 ? (
+                      <Text style={{ fontSize: 12, color: theme.textMuted }}>No farmers yet — tap "+ Add Farmer"</Text>
+                    ) : farmers.map((f) => (
+                      <TouchableOpacity
+                        key={f.id}
+                        onPress={() => setLotSupplierId(f.id)}
+                        style={[
+                          styles.smallChip,
+                          {
+                            backgroundColor: lotSupplierId === f.id ? theme.primary : theme.background,
+                            borderColor: lotSupplierId === f.id ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: lotSupplierId === f.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{f.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[styles.label, { color: theme.textSecondary }]}>Product</Text>
+                    <TouchableOpacity onPress={() => { setLotModalOpen(false); openProductModal(); }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.primary }}>+ Add Product</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.pillRow}>
+                    {products.length === 0 ? (
+                      <Text style={{ fontSize: 12, color: theme.textMuted }}>No products yet — tap "+ Add Product"</Text>
+                    ) : products.map((p) => (
+                      <TouchableOpacity
+                        key={p.id}
+                        onPress={() => {
+                          setLotProductId(p.id);
+                          setLotGradeName(p.defaultGradeName);
+                          setLotPurchaseUnit(p.rateUnit);
+                        }}
+                        style={[
+                          styles.smallChip,
+                          {
+                            backgroundColor: lotProductId === p.id ? theme.primary : theme.background,
+                            borderColor: lotProductId === p.id ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: lotProductId === p.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{p.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Quality Grade</Text>
+                  <View style={styles.pillRow}>
+                    {activeGrades.map((g) => (
+                      <TouchableOpacity
+                        key={g.id}
+                        onPress={() => setLotGradeName(g.name)}
+                        style={[
+                          styles.smallChip,
+                          {
+                            backgroundColor: lotGradeName === g.name ? theme.primary : theme.background,
+                            borderColor: lotGradeName === g.name ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: lotGradeName === g.name ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{g.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={isDesktop ? { flex: 1 } : undefined}>
+                  {isQtyLot ? (
+                    <Input label="Quantity (Bags / Pieces)" value={lotGrossQty} onChangeText={setLotGrossQty} keyboardType="numeric" placeholder="0" />
+                  ) : (
+                    <>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>Gross Weight (1 Maund = {maundKg} kg)</Text>
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1 }}><Input label="Maunds" value={lotGrossMaunds} onChangeText={setLotGrossMaunds} keyboardType="numeric" placeholder="0" /></View>
+                        <View style={{ flex: 1 }}><Input label="Kg" value={lotGrossKg} onChangeText={setLotGrossKg} keyboardType="numeric" placeholder="0" /></View>
+                      </View>
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1 }}><Input label="Bags (Bori)" value={lotBags} onChangeText={setLotBags} keyboardType="numeric" placeholder="0" /></View>
+                        <View style={{ flex: 1 }}><Input label="Bardana Deduct (kg)" value={lotBardanaKg} onChangeText={setLotBardanaKg} keyboardType="numeric" placeholder="0" /></View>
+                      </View>
+                      <View style={styles.twoCol}>
+                        <View style={{ flex: 1 }}><Input label="Katt / Moisture (kg)" value={lotKattKg} onChangeText={setLotKattKg} keyboardType="numeric" placeholder="0" /></View>
+                        <View style={{ flex: 1 }}><Input label="Vehicle Number" value={lotVehicle} onChangeText={setLotVehicle} placeholder="e.g. LHR-4412" /></View>
+                      </View>
+                    </>
+                  )}
+
+                  {lotOwnership === 'own' && (
+                    <Input label="Purchase Rate (PKR)" value={lotPurchaseRate} onChangeText={setLotPurchaseRate} keyboardType="numeric" placeholder="3800" />
+                  )}
+
+                  <View style={[styles.netPreview, { backgroundColor: theme.primary + '12', borderColor: theme.primary + '30' }]}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>Net Stock:</Text>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary }}>
+                      {formatLotMeasure(netGramsPreview, isQtyLot ? 'quantity' : 'weight')}
+                    </Text>
+                  </View>
+
+                  <Input label="Notes" value={lotNotes} onChangeText={setLotNotes} placeholder="Optional notes" />
+                </View>
+              </View>
+            </ScrollView>
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setLotModalOpen(false)} style={{ flex: 1 }} />
+              <Button title="Save Stock-In" onPress={handleSaveLot} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─── FULL-SCREEN Adjustment Modal ─── */}
+      <Modal visible={!!adjModalLot} transparent={false} animationType="slide" onRequestClose={() => setAdjModalLot(null)}>
+        <View style={[styles.fullModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>Adjust Lot {adjModalLot?.slipNumber}</Text>
+              <TouchableOpacity onPress={() => setAdjModalLot(null)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
+              <Text style={{ fontSize: 13, color: theme.textSecondary, marginBottom: 12 }}>
+                Current remaining: {adjModalLot ? formatLotMeasure(adjModalLot.remainingGrams, adjModalLot.trackingMode) : ''}
+              </Text>
               <View style={styles.pillRow}>
-                {(['deduct', 'add'] as const).map((d) => (
+                {(['shortage', 'wastage', 'adjustment'] as StockAdjustmentType[]).map((t) => (
                   <TouchableOpacity
-                    key={d}
-                    onPress={() => setAdjDirection(d)}
+                    key={t}
+                    onPress={() => setAdjType(t)}
                     style={[
                       styles.smallChip,
                       {
                         flex: 1,
                         alignItems: 'center',
-                        backgroundColor: adjDirection === d ? theme.accent : theme.background,
-                        borderColor: adjDirection === d ? theme.accent : theme.border,
+                        backgroundColor: adjType === t ? theme.primary : theme.background,
+                        borderColor: adjType === t ? theme.primary : theme.border,
                       },
                     ]}
                   >
-                    <Text style={{ color: adjDirection === d ? '#1A1A1A' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                      {d === 'deduct' ? 'Deduct (-)' : 'Add (+)'}
-                    </Text>
+                    <Text style={{ color: adjType === t ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{t.toUpperCase()}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
-            )}
-
-            <View style={styles.twoCol}>
-              <View style={{ flex: 1 }}>
-                <Input label="Maunds" value={adjMaunds} onChangeText={setAdjMaunds} keyboardType="numeric" />
+              {adjType === 'adjustment' && (
+                <View style={styles.pillRow}>
+                  {(['deduct', 'add'] as const).map((d) => (
+                    <TouchableOpacity
+                      key={d}
+                      onPress={() => setAdjDirection(d)}
+                      style={[
+                        styles.smallChip,
+                        {
+                          flex: 1,
+                          alignItems: 'center',
+                          backgroundColor: adjDirection === d ? theme.accent : theme.background,
+                          borderColor: adjDirection === d ? theme.accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: adjDirection === d ? '#1A1A1A' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                        {d === 'deduct' ? 'Deduct (-)' : 'Add (+)'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              <View style={styles.twoCol}>
+                {adjModalLot?.trackingMode !== 'quantity' && (
+                  <View style={{ flex: 1 }}><Input label="Maunds" value={adjMaunds} onChangeText={setAdjMaunds} keyboardType="numeric" /></View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Input label={adjModalLot?.trackingMode === 'quantity' ? 'Quantity (Pcs/Bags)' : 'Kg'} value={adjKg} onChangeText={setAdjKg} keyboardType="numeric" />
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Input label="Kg" value={adjKg} onChangeText={setAdjKg} keyboardType="numeric" />
-              </View>
-            </View>
-
-            <Input label="Reason (Required)" value={adjReason} onChangeText={setAdjReason} placeholder="e.g. Moisture loss / drying" />
-
+              <Input label="Reason (Required)" value={adjReason} onChangeText={setAdjReason} placeholder="e.g. Moisture loss / drying" />
+            </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setAdjModalLot(null)} style={{ flex: 1 }} />
-              <Button title="Apply" onPress={handleSaveAdjustment} style={{ flex: 1 }} />
+              <Button title="Apply Adjustment" onPress={handleSaveAdjustment} style={{ flex: 1 }} />
             </View>
-          </Card>
+          </View>
         </View>
       </Modal>
     </ScrollView>
@@ -997,7 +1026,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
-  smallChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  smallChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
   actionBtns: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   card: { padding: 16 },
   sectionHeading: { fontSize: 15, fontWeight: '800', marginBottom: 10 },
@@ -1014,11 +1043,12 @@ const styles = StyleSheet.create({
   weightBox: { flexDirection: 'row', justifyContent: 'space-between', padding: 10, borderRadius: 8, borderWidth: 1, marginTop: 10 },
   weightCol: { flex: 1 },
   rowCard: { padding: 14, flexDirection: 'row', alignItems: 'center' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  modalBox: { width: '100%', maxWidth: 500, padding: 20 },
-  modalTitle: { fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  fullModal: { flex: 1, padding: Platform.OS === 'web' ? 24 : 0, alignItems: 'center', justifyContent: 'center' },
+  fullModalInner: { flex: 1, width: '100%', maxWidth: 1020, borderRadius: Platform.OS === 'web' ? 20 : 0, borderWidth: Platform.OS === 'web' ? 1 : 0, padding: 20, paddingTop: Platform.OS === 'ios' ? 48 : 20 },
+  fullModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottomWidth: 1 },
+  modalTitle: { fontSize: 18, fontWeight: '800' },
   label: { fontSize: 12, fontWeight: '700', marginBottom: 6, marginTop: 4 },
-  twoCol: { flexDirection: 'row', gap: 10 },
+  twoCol: { flexDirection: 'row', gap: 14 },
   netPreview: { padding: 12, borderRadius: 10, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 10 },
   modalFooter: { flexDirection: 'row', gap: 10, marginTop: 14 },
 });

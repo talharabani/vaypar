@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -463,11 +464,15 @@ export function KhataTab({
         </View>
       )}
 
-      {/* Payment / Advance Modal */}
-      <Modal visible={payModalOpen} transparent animationType="fade" onRequestClose={() => setPayModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Record Payment / Advance</Text>
+      {/* Full-Screen Payment / Advance Modal */}
+      <Modal visible={payModalOpen} transparent={false} animationType="slide" onRequestClose={() => setPayModalOpen(false)}>
+        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Record Payment / Advance</Text>
+              <TouchableOpacity onPress={() => setPayModalOpen(false)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
             <View style={styles.filterRow}>
               {(['received', 'paid', 'advance_peshgi'] as PaymentDirection[]).map((d) => (
                 <TouchableOpacity
@@ -511,6 +516,7 @@ export function KhataTab({
               ))}
             </View>
             <Input label="Notes" value={payNotes} onChangeText={setPayNotes} placeholder="Optional notes" />
+            </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setPayModalOpen(false)} style={{ flex: 1 }} />
               <Button title="Save Payment" onPress={handleRecordPayment} style={{ flex: 1 }} />
@@ -519,11 +525,15 @@ export function KhataTab({
         </View>
       </Modal>
 
-      {/* Manual Entry Modal */}
-      <Modal visible={manualModalOpen} transparent animationType="fade" onRequestClose={() => setManualModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Manual Khata Entry</Text>
+      {/* Full-Screen Manual Entry Modal */}
+      <Modal visible={manualModalOpen} transparent={false} animationType="slide" onRequestClose={() => setManualModalOpen(false)}>
+        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Manual Khata Entry</Text>
+              <TouchableOpacity onPress={() => setManualModalOpen(false)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
             <View style={styles.filterRow}>
               {(['debit', 'credit'] as const).map((t) => (
                 <TouchableOpacity
@@ -548,6 +558,7 @@ export function KhataTab({
             <Input label="Date (YYYY-MM-DD)" value={manualDate} onChangeText={setManualDate} />
             <Input label="Amount (PKR)" value={manualAmount} onChangeText={setManualAmount} keyboardType="numeric" />
             <Input label="Description" value={manualDesc} onChangeText={setManualDesc} placeholder="Reason / details" />
+            </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setManualModalOpen(false)} style={{ flex: 1 }} />
               <Button title="Post Entry" onPress={handleManualEntry} style={{ flex: 1 }} />
@@ -556,17 +567,20 @@ export function KhataTab({
         </View>
       </Modal>
 
-      {/* Reversal Modal */}
-      <Modal visible={!!reverseEntryTarget} transparent animationType="fade" onRequestClose={() => setReverseEntryTarget(null)}>
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Reverse {reverseEntryTarget?.entryNumber}
-            </Text>
-            <Text style={{ fontSize: 12, color: theme.textSecondary, marginBottom: 10 }}>
-              Original entries are never deleted. A compensating reversal entry will be posted with an audit trail.
-            </Text>
-            <Input label="Reversal Reason (Required)" value={reverseReason} onChangeText={setReverseReason} placeholder="e.g. Wrong weight entered" />
+      {/* Full-Screen Reversal Modal */}
+      <Modal visible={!!reverseEntryTarget} transparent={false} animationType="slide" onRequestClose={() => setReverseEntryTarget(null)}>
+        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Reverse {reverseEntryTarget?.entryNumber}</Text>
+              <TouchableOpacity onPress={() => setReverseEntryTarget(null)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
+              <Text style={{ fontSize: 13, color: theme.textSecondary, marginBottom: 12 }}>
+                Original entries are never deleted. A compensating reversal entry will be posted with an audit trail.
+              </Text>
+              <Input label="Reversal Reason (Required)" value={reverseReason} onChangeText={setReverseReason} placeholder="e.g. Wrong weight entered" />
+            </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setReverseEntryTarget(null)} style={{ flex: 1 }} />
               <Button title="Confirm Reversal" onPress={handleConfirmReverse} style={{ flex: 1 }} />
@@ -592,7 +606,8 @@ const styles = StyleSheet.create({
   twoCol: { flexDirection: 'row', gap: 10 },
   sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 10 },
   entryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  modalBox: { width: '100%', maxWidth: 460, padding: 20 },
+  modalOverlay: { flex: 1, padding: Platform.OS === 'web' ? 24 : 0, justifyContent: 'center', alignItems: 'center' },
+  modalBox: { flex: 1, width: '100%', maxWidth: 880, borderRadius: Platform.OS === 'web' ? 20 : 0, padding: 20, paddingTop: Platform.OS === 'ios' ? 48 : 20 },
+  fullModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottomWidth: 1 },
   modalFooter: { flexDirection: 'row', gap: 10, marginTop: 14 },
 });

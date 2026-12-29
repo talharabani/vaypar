@@ -126,11 +126,11 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
       case 'commission_shop':
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
-          { label: 'POS / Sale', icon: 'receipt-outline', route: '/commission' },
-          { label: 'Stock & Lots', icon: 'cube-outline', route: '/commission/lots' },
-          { label: 'Khata Ledger', icon: 'book-outline', route: '/commission/khata' },
-          { label: 'Aarhat Reports', icon: 'bar-chart-outline', route: '/commission/reports' },
-          { label: 'Aarhat Settings', icon: 'leaf-outline', route: '/commission/settings' },
+          { label: 'POS', icon: 'receipt-outline', route: '/commission' },
+          { label: 'Inventory', icon: 'cube-outline', route: '/commission/lots' },
+          { label: 'Khata', icon: 'book-outline', route: '/commission/khata' },
+          { label: 'Revenue', icon: 'trending-up-outline', route: '/revenue' },
+          { label: 'Reports', icon: 'bar-chart-outline', route: '/commission/reports' },
           { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
           { label: 'Staff Roster', icon: 'people-outline', route: '/staff' },
           { label: 'Settings', icon: 'settings-outline', route: '/settings' },

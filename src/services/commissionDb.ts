@@ -1,6 +1,6 @@
 import { getDB } from './sqlite';
-import { calculateSaleBreakdown } from './commissionMath';
-import type { ChargeCalcMode, ChargeInput, ChargePayer, RateUnit } from './commissionMath';
+import { calculateSaleBreakdown, MANDI_COMMODITY_TEMPLATES, toPaisa } from './commissionMath';
+import type { ChargeCalcMode, ChargeInput, ChargePayer, RateUnit, TrackingMode } from './commissionMath';
 
 export type PartyRole = 'buyer' | 'farmer' | 'both';
 export type LotOwnership = 'own' | 'commission';
@@ -32,6 +32,7 @@ export interface CommissionProduct {
   category: string;
   defaultGradeId: string;
   defaultGradeName: string;
+  trackingMode: TrackingMode;
   ratePaisa: number;
   rateUnit: RateUnit;
   minStockGrams: number;
@@ -52,6 +53,7 @@ export interface CommissionLot {
   gradeId: string;
   gradeName: string;
   ownership: LotOwnership;
+  trackingMode: TrackingMode;
   grossGrams: number;
   bagCount: number;
   bardanaDeductionGrams: number;
@@ -204,6 +206,7 @@ export async function initCommissionTables(): Promise<void> {
       category TEXT DEFAULT 'Grain',
       defaultGradeId TEXT DEFAULT '',
       defaultGradeName TEXT DEFAULT 'A',
+      trackingMode TEXT NOT NULL DEFAULT 'weight',
       ratePaisa INTEGER NOT NULL DEFAULT 0,
       rateUnit TEXT NOT NULL DEFAULT 'maund',
       minStockGrams INTEGER NOT NULL DEFAULT 0,
@@ -224,6 +227,7 @@ export async function initCommissionTables(): Promise<void> {
       gradeId TEXT DEFAULT '',
       gradeName TEXT NOT NULL,
       ownership TEXT NOT NULL DEFAULT 'commission',
+      trackingMode TEXT NOT NULL DEFAULT 'weight',
       grossGrams INTEGER NOT NULL DEFAULT 0,
       bagCount INTEGER DEFAULT 0,
       bardanaDeductionGrams INTEGER NOT NULL DEFAULT 0,
@@ -345,6 +349,18 @@ export async function initCommissionTables(): Promise<void> {
       createdAt TEXT
     );
   `);
+  try {
+    const prodCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_products)');
+    if (!prodCols.some((c) => c.name === 'trackingMode')) {
+      await db.execAsync("ALTER TABLE commission_products ADD COLUMN trackingMode TEXT NOT NULL DEFAULT 'weight';");
+    }
+    const lotCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_lots)');
+    if (!lotCols.some((c) => c.name === 'trackingMode')) {
+      await db.execAsync("ALTER TABLE commission_lots ADD COLUMN trackingMode TEXT NOT NULL DEFAULT 'weight';");
+    }
+  } catch (e) {
+    console.warn('[CommissionDb] ALTER guard:', e);
+  }
   tablesInitialized = true;
 }
 
@@ -776,6 +792,7 @@ export async function upsertCommissionProduct(
     category?: string;
     defaultGradeId?: string;
     defaultGradeName?: string;
+    trackingMode?: TrackingMode;
     ratePaisa: number;
     rateUnit: RateUnit;
     minStockGrams?: number;
@@ -790,6 +807,7 @@ export async function upsertCommissionProduct(
   const category = (product.category || 'Grain').trim();
   const defaultGradeId = product.defaultGradeId || '';
   const defaultGradeName = (product.defaultGradeName || 'A').trim();
+  const trackingMode: TrackingMode = product.trackingMode || (product.rateUnit === 'unit' ? 'quantity' : 'weight');
   const ratePaisa = Math.max(0, Math.round(product.ratePaisa));
   const minStockGrams = Math.max(0, Math.round(product.minStockGrams ?? 0));
   const active = product.active ?? 1;
@@ -797,13 +815,14 @@ export async function upsertCommissionProduct(
   await db.runAsync(
     `INSERT INTO commission_products (
       id, businessId, name, category, defaultGradeId, defaultGradeName,
-      ratePaisa, rateUnit, minStockGrams, notes, active, lastUpdated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      trackingMode, ratePaisa, rateUnit, minStockGrams, notes, active, lastUpdated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       category = excluded.category,
       defaultGradeId = excluded.defaultGradeId,
       defaultGradeName = excluded.defaultGradeName,
+      trackingMode = excluded.trackingMode,
       ratePaisa = excluded.ratePaisa,
       rateUnit = excluded.rateUnit,
       minStockGrams = excluded.minStockGrams,
@@ -817,6 +836,7 @@ export async function upsertCommissionProduct(
       category,
       defaultGradeId,
       defaultGradeName,
+      trackingMode,
       ratePaisa,
       product.rateUnit,
       minStockGrams,
@@ -833,6 +853,7 @@ export async function upsertCommissionProduct(
     category,
     defaultGradeId,
     defaultGradeName,
+    trackingMode,
     ratePaisa,
     rateUnit: product.rateUnit,
     minStockGrams,
@@ -840,6 +861,26 @@ export async function upsertCommissionProduct(
     active,
     lastUpdated: now,
   };
+}
+
+export async function seedStandardMandiProducts(businessId: string): Promise<number> {
+  const existing = await getCommissionProducts(businessId, false);
+  const existingNames = new Set(existing.map((p) => p.name.toLowerCase()));
+  let added = 0;
+  for (const tpl of MANDI_COMMODITY_TEMPLATES) {
+    if (existingNames.has(tpl.name.toLowerCase())) continue;
+    await upsertCommissionProduct(businessId, {
+      name: tpl.name,
+      category: tpl.category,
+      defaultGradeName: 'A',
+      trackingMode: tpl.trackingMode,
+      ratePaisa: toPaisa(tpl.defaultRatePkr),
+      rateUnit: tpl.rateUnit,
+      minStockGrams: 0,
+    });
+    added += 1;
+  }
+  return added;
 }
 
 // ─── Stock Lots (Stock-In) & Adjustments ─────────────────────────────────────
@@ -886,6 +927,7 @@ export async function createLot(
     gradeId?: string;
     gradeName: string;
     ownership: LotOwnership;
+    trackingMode?: TrackingMode;
     grossGrams: number;
     bagCount?: number;
     bardanaDeductionGrams?: number;
@@ -919,11 +961,11 @@ export async function createLot(
   await db.runAsync(
     `INSERT INTO commission_lots (
       id, businessId, slipNumber, lotDate, supplierId, supplierName,
-      productId, productName, gradeId, gradeName, ownership,
+      productId, productName, gradeId, gradeName, ownership, trackingMode,
       grossGrams, bagCount, bardanaDeductionGrams, kattDeductionGrams,
       netGrams, remainingGrams, purchaseRatePaisa, purchaseRateUnit,
       vehicleNumber, notes, createdAt, lastUpdated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       businessId,
@@ -936,6 +978,7 @@ export async function createLot(
       input.gradeId ?? '',
       input.gradeName,
       input.ownership,
+      input.trackingMode || 'weight',
       grossGrams,
       Math.max(0, Math.round(input.bagCount ?? 0)),
       bardanaDeductionGrams,
@@ -968,6 +1011,7 @@ export async function createLot(
     gradeId: input.gradeId ?? '',
     gradeName: input.gradeName,
     ownership: input.ownership,
+    trackingMode: input.trackingMode || 'weight',
     grossGrams,
     bagCount: Math.max(0, Math.round(input.bagCount ?? 0)),
     bardanaDeductionGrams,

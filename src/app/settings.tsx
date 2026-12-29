@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { CommissionSettingsPanel } from '../components/commission/CommissionSettingsPanel';
 import { Input } from '../components/Input';
 import { LogoUploader } from '../components/LogoUploader';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -508,17 +509,6 @@ export default function SettingsScreen() {
           style={{ marginTop: 12 }}
         />
 
-        {categoryId === 'commission_shop' && (
-          <Button
-            title="Commission Shop (Aarhat) Settings"
-            variant="primary"
-            size="medium"
-            icon={<Ionicons name="leaf-outline" size={18} color="#FFFFFF" />}
-            onPress={() => router.push('/commission/settings' as any)}
-            style={{ marginTop: 10 }}
-          />
-        )}
-
         <View style={[styles.infoNotice, { backgroundColor: theme.primary + '0D', borderColor: theme.primary + '30' }]}>
           <Ionicons name="shield-checkmark-outline" size={16} color={theme.primary} style={{ marginRight: 8, marginTop: 1 }} />
           <Text style={[styles.infoNoticeText, { color: theme.textSecondary }]}>
@@ -526,6 +516,12 @@ export default function SettingsScreen() {
           </Text>
         </View>
       </Card>
+
+      {categoryId === 'commission_shop' && (
+        <View style={{ marginBottom: 16 }}>
+          <CommissionSettingsPanel businessId={user?.businessId || 'local_business'} />
+        </View>
+      )}
 
       {/* ── Quick PIN & Terminal POS Security Card ── */}
       <Card style={styles.sectionCard}>

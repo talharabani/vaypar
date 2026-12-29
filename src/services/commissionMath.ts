@@ -7,9 +7,34 @@
  * - Rounding rule: half-up to the nearest paisa (Math.round).
  */
 
-export type RateUnit = 'maund' | 'kg';
+export type RateUnit = 'maund' | 'kg' | 'ton' | 'unit';
+export type TrackingMode = 'weight' | 'quantity';
 export type ChargeCalcMode = 'percent' | 'per_maund' | 'fixed';
 export type ChargePayer = 'buyer' | 'farmer' | 'shop';
+
+export interface MandiCommodityTemplate {
+  name: string;
+  category: string;
+  trackingMode: TrackingMode;
+  rateUnit: RateUnit;
+  defaultRatePkr: number;
+}
+
+export const MANDI_COMMODITY_TEMPLATES: MandiCommodityTemplate[] = [
+  { name: 'Wheat (Gandum / گندم)', category: 'Grain', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 3900 },
+  { name: 'Maize (Makai / مکئی)', category: 'Grain', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 2800 },
+  { name: 'Basmati Paddy (Dhan / دھان)', category: 'Grain', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 4500 },
+  { name: 'Cotton (Kapas / کپاس)', category: 'Cash Crop', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 8500 },
+  { name: 'Mustard (Sarson / سرسوں)', category: 'Oilseed', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 6200 },
+  { name: 'Gram (Chana / چنا)', category: 'Pulses', trackingMode: 'weight', rateUnit: 'maund', defaultRatePkr: 7200 },
+  { name: 'Potato (Aloo / آلو)', category: 'Produce', trackingMode: 'weight', rateUnit: 'kg', defaultRatePkr: 80 },
+  { name: 'Onion (Piyaz / پیاز)', category: 'Produce', trackingMode: 'weight', rateUnit: 'kg', defaultRatePkr: 110 },
+  { name: 'Sugarcane (Ganna / گنا)', category: 'Cash Crop', trackingMode: 'weight', rateUnit: 'ton', defaultRatePkr: 10500 },
+  { name: 'Urea Fertilizer (50kg Bag)', category: 'Agri Input', trackingMode: 'quantity', rateUnit: 'unit', defaultRatePkr: 4600 },
+  { name: 'DAP Fertilizer (50kg Bag)', category: 'Agri Input', trackingMode: 'quantity', rateUnit: 'unit', defaultRatePkr: 12500 },
+  { name: 'Hybrid Seed Pack', category: 'Agri Input', trackingMode: 'quantity', rateUnit: 'unit', defaultRatePkr: 3500 },
+  { name: 'Jute Bardana (Empty Bag)', category: 'Packaging', trackingMode: 'quantity', rateUnit: 'unit', defaultRatePkr: 280 },
+];
 
 export interface ChargeInput {
   id: string;
@@ -86,17 +111,24 @@ export function formatWeight(grams: number, maundKg = 40, lang: 'en' | 'ur' | 'b
 }
 
 export function calculateGrossAmountPaisa(
-  weightGrams: number,
+  weightGramsOrQty: number,
   ratePaisa: number,
   rateUnit: RateUnit,
   maundKg = 40
 ): number {
-  if (weightGrams <= 0 || ratePaisa <= 0) return 0;
+  if (weightGramsOrQty <= 0 || ratePaisa <= 0) return 0;
+  if (rateUnit === 'unit') {
+    // weightGramsOrQty represents integer unit count when trackingMode === 'quantity'
+    return Math.round(weightGramsOrQty * ratePaisa);
+  }
   if (rateUnit === 'kg') {
-    return Math.round((weightGrams * ratePaisa) / 1000);
+    return Math.round((weightGramsOrQty * ratePaisa) / 1000);
+  }
+  if (rateUnit === 'ton') {
+    return Math.round((weightGramsOrQty * ratePaisa) / 1_000_000);
   }
   const safeMaundKg = maundKg > 0 ? maundKg : 40;
-  return Math.round((weightGrams * ratePaisa) / (safeMaundKg * 1000));
+  return Math.round((weightGramsOrQty * ratePaisa) / (safeMaundKg * 1000));
 }
 
 export function calculateChargeAmountPaisa(

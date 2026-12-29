@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type { CommissionPayment, CommissionSale, CommissionSaleCharge, CommissionSettings } from '../../services/commissionDb';
@@ -102,8 +102,8 @@ export function SlipPreviewModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+    <Modal visible={visible} transparent={false} animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.overlay, { backgroundColor: theme.background }]}>
         <Card style={[styles.box, { backgroundColor: theme.backgroundElement }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: theme.text }]}>
@@ -188,12 +188,12 @@ export function SlipPreviewModal({
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  box: { width: '100%', maxWidth: 480, padding: 18 },
+  overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Platform.OS === 'web' ? 24 : 0 },
+  box: { flex: 1, width: '100%', maxWidth: 880, borderRadius: Platform.OS === 'web' ? 20 : 0, padding: 20, paddingTop: Platform.OS === 'ios' ? 48 : 20 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  title: { fontSize: 17, fontWeight: '800' },
+  title: { fontSize: 18, fontWeight: '800' },
   toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   toggleBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
-  previewBox: { maxHeight: 280, padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 14 },
+  previewBox: { flex: 1, padding: 16, borderRadius: 10, borderWidth: 1, marginBottom: 14 },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
 });

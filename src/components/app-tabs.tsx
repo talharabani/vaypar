@@ -68,10 +68,10 @@ const TAB_CONFIG: Record<NavTab, {
   warranty:   { name: 'warranty/index',  title: 'Warranty',       label: 'Warranty',    icon: 'shield-checkmark-outline', iconFocused: 'shield-checkmark', hideFromRoles: ['kitchen','cook'] },
   returns:    { name: 'returns',          title: 'Exchange & Refund', label: 'Exchange & Refund', icon: 'repeat-outline',        iconFocused: 'repeat',           hideFromRoles: ['kitchen','cook'] },
   'services-pos': { name: 'services-pos', title: 'Personalized Services', label: 'Custom Services', icon: 'sparkles-outline',   iconFocused: 'sparkles',         hideFromRoles: ['kitchen','cook'] },
-  'commission-pos':      { name: 'commission/index',    title: 'Aarhat POS / Sale',  label: 'POS / Sale',      icon: 'receipt-outline',   iconFocused: 'receipt',   hideFromRoles: ['kitchen','cook'] },
-  'commission-lots':     { name: 'commission/lots',     title: 'Stock & Lots',       label: 'Stock & Lots',    icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
-  'commission-khata':    { name: 'commission/khata',    title: 'Khata Ledger',       label: 'Khata',           icon: 'book-outline',      iconFocused: 'book',      hideFromRoles: ['kitchen','cook'] },
-  'commission-reports':  { name: 'commission/reports',  title: 'Aarhat Reports',     label: 'Reports',         icon: 'bar-chart-outline', iconFocused: 'bar-chart', hideFromRoles: ['kitchen','cook','cashier'] },
+  'commission-pos':      { name: 'commission/index',    title: 'POS',                label: 'POS',             icon: 'receipt-outline',   iconFocused: 'receipt',   hideFromRoles: ['kitchen','cook'] },
+  'commission-lots':     { name: 'commission/lots',     title: 'Inventory',          label: 'Inventory',       icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
+  'commission-khata':    { name: 'commission/khata',    title: 'Khata',              label: 'Khata',           icon: 'book-outline',      iconFocused: 'book',      hideFromRoles: ['kitchen','cook'] },
+  'commission-reports':  { name: 'commission/reports',  title: 'Reports',            label: 'Reports',         icon: 'bar-chart-outline', iconFocused: 'bar-chart', hideFromRoles: ['kitchen','cook','cashier'] },
   'commission-settings': { name: 'commission/settings', title: 'Aarhat Settings',    label: 'Aarhat Settings', icon: 'leaf-outline',      iconFocused: 'leaf',      hideFromRoles: ['kitchen','cook','cashier'] },
 };
 

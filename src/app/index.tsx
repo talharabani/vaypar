@@ -785,7 +785,13 @@ export default function DashboardScreen() {
         <View style={{ flex: isMobile ? undefined : 1, width: isMobile ? '48%' : undefined, minWidth: isMobile ? 140 : 160 }}>
           <Card
             hoverable
-            onPress={() => setShowTodayInvoices(true)}
+            onPress={() => {
+              if (categoryId === 'commission_shop') {
+                router.push('/commission/reports' as any);
+              } else {
+                setShowTodayInvoices(true);
+              }
+            }}
             style={{
               backgroundColor: '#18191E',
               borderColor: 'rgba(255, 255, 255, 0.12)',
@@ -963,7 +969,7 @@ export default function DashboardScreen() {
         <View style={{ flex: isMobile ? undefined : 1, width: isMobile ? '48%' : undefined, minWidth: isMobile ? 140 : 160 }}>
           <Card
             hoverable
-            onPress={() => router.push('/products' as any)}
+            onPress={() => router.push((categoryId === 'commission_shop' ? '/commission/lots' : '/products') as any)}
             style={[styles.kpiCard, { backgroundColor: '#FFFFFF', borderColor: '#EAECEF', borderWidth: 1, borderRadius: 18, minHeight: 128, justifyContent: 'space-between', padding: 16 }]}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
@@ -2616,11 +2622,10 @@ const styles = StyleSheet.create({
   },
   detailModalContainer: {
     width: '100%',
-    maxHeight: '80%',
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    maxWidth: 1000,
+    alignSelf: 'center',
+    height: '94%',
+    borderRadius: 20,
     padding: 20,
   },
   modalHeaderRow: {
