@@ -435,14 +435,18 @@ export default function DashboardScreen() {
   };
 
   const filteredCategories = useMemo(() => {
-    return BUSINESS_CATEGORIES.filter(c => {
-      const matchesGroup = selectedGroupFilter === 'All' || c.group === selectedGroupFilter;
-      const matchesSearch =
-        c.label.toLowerCase().includes(categorySearch.toLowerCase()) ||
-        c.description.toLowerCase().includes(categorySearch.toLowerCase()) ||
-        c.group.toLowerCase().includes(categorySearch.toLowerCase());
-      return matchesGroup && matchesSearch;
-    });
+    return BUSINESS_CATEGORIES
+      .filter(c => {
+        const matchesGroup = selectedGroupFilter === 'All' || c.group === selectedGroupFilter;
+        const q = categorySearch.trim().toLowerCase();
+        const matchesSearch = !q ||
+          c.label.toLowerCase().includes(q) ||
+          c.description.toLowerCase().includes(q) ||
+          c.group.toLowerCase().includes(q) ||
+          c.id.toLowerCase().includes(q);
+        return matchesGroup && matchesSearch;
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [categorySearch, selectedGroupFilter]);
 
   if (loadingData && invoices.length === 0 && products.length === 0) {

@@ -76,7 +76,8 @@ export default function SettingsScreen() {
 
   // Category picker modal
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
-  const [pickerGroup, setPickerGroup] = useState(CATEGORY_GROUPS[0]);
+  const [pickerGroup, setPickerGroup] = useState<string>('All');
+  const [categorySearch, setCategorySearch] = useState('');
   const [savingCategory, setSavingCategory] = useState(false);
 
   // Role helpers
@@ -666,100 +667,154 @@ export default function SettingsScreen() {
       />
       </ScrollView>
 
-      {/* Category Migration Modal */}
+      {/* Category Migration Modal (Full-Screen) */}
       <Modal
         visible={categoryModalVisible}
         animationType="slide"
-        transparent={true}
+        transparent={false}
         onRequestClose={() => setCategoryModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <Card style={[styles.categoryModalContainer, { backgroundColor: theme.backgroundElement }]}>
+        <View style={[styles.fullScreenModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullScreenModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
             <View style={[styles.modalHeaderRow, { borderBottomColor: theme.border }]}>
-              <View>
+              <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={[styles.modalHeading, { color: theme.text }]}>Migrate Store Category</Text>
                 <Text style={[styles.modalSubtitle, { color: theme.textSecondary }]}>
                   Instantly reconfigure active industry modules and workflows.
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setCategoryModalVisible(false)} style={styles.closeBtn}>
+              <TouchableOpacity
+                onPress={() => setCategoryModalVisible(false)}
+                style={[styles.closeBtn, { backgroundColor: theme.background, borderRadius: 10, padding: 6 }]}
+              >
                 <Ionicons name="close" size={24} color={theme.text} />
               </TouchableOpacity>
             </View>
 
-            {/* Industry Group Filter Pills */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 12 }}>
-              {['All', ...CATEGORY_GROUPS].map(grp => {
-                const isSelected = pickerGroup === grp;
-                return (
-                  <TouchableOpacity
-                    key={grp}
-                    style={[
-                      styles.groupFilterChip,
-                      {
-                        backgroundColor: isSelected ? theme.primary : theme.background,
-                        borderColor: isSelected ? theme.primary : theme.border,
-                      },
-                    ]}
-                    onPress={() => setPickerGroup(grp)}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: isSelected ? '#FFFFFF' : theme.textSecondary }}>
-                      {grp}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            {/* Search Bar */}
+            <View style={[styles.searchBarBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
+              <Ionicons name="search" size={18} color={theme.textMuted} style={{ marginRight: 8 }} />
+              <TextInput
+                style={[styles.searchBarInput, { color: theme.text }]}
+                placeholder="Search business type (e.g. Commission, Aarhat, Restaurant, Grocery)..."
+                placeholderTextColor={theme.textMuted}
+                value={categorySearch}
+                onChangeText={setCategorySearch}
+                autoCorrect={false}
+              />
+              {categorySearch.length > 0 && (
+                <TouchableOpacity onPress={() => setCategorySearch('')} style={{ padding: 4 }}>
+                  <Ionicons name="close-circle" size={18} color={theme.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
 
-            {/* Categories List */}
-            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-              {BUSINESS_CATEGORIES.filter(c => pickerGroup === 'All' || c.group === pickerGroup).map(cat => {
-                const isActive = cat.id === categoryId;
-                return (
-                  <TouchableOpacity
-                    key={cat.id}
-                    style={[
-                      styles.categoryOptionRow,
-                      {
-                        backgroundColor: isActive ? theme.primary + '12' : theme.background,
-                        borderColor: isActive ? theme.primary : theme.border,
-                      },
-                    ]}
-                    onPress={async () => {
-                      setSavingCategory(true);
-                      try {
-                        await updateCategory(cat.id);
-                        setCategoryModalVisible(false);
-                      } catch (err) {
-                        Alert.alert('Error', 'Failed to update category');
-                      } finally {
-                        setSavingCategory(false);
-                      }
-                    }}
-                    disabled={savingCategory}
-                  >
-                    <Text style={{ fontSize: 28, marginRight: 12 }}>{cat.emoji}</Text>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[styles.categoryOptionTitle, { color: theme.text }]}>{cat.label}</Text>
-                        <View style={{ backgroundColor: theme.primary + '18', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: theme.primary }}>{cat.group}</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.categoryOptionDesc, { color: theme.textSecondary }]}>
-                        {cat.description}
+            {/* Industry Group Filter Pills */}
+            <View style={{ marginBottom: 12 }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
+                {['All', ...CATEGORY_GROUPS].map(grp => {
+                  const isSelected = pickerGroup === grp;
+                  return (
+                    <TouchableOpacity
+                      key={grp}
+                      style={[
+                        styles.groupFilterChip,
+                        {
+                          backgroundColor: isSelected ? theme.primary : theme.background,
+                          borderColor: isSelected ? theme.primary : theme.border,
+                        },
+                      ]}
+                      onPress={() => setPickerGroup(grp)}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: isSelected ? '#FFFFFF' : theme.textSecondary }}>
+                        {grp}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Categories List (A-Z sorted) */}
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+              {(() => {
+                const q = categorySearch.trim().toLowerCase();
+                const filteredCats = BUSINESS_CATEGORIES
+                  .filter(c => {
+                    const matchesGroup = pickerGroup === 'All' || c.group === pickerGroup;
+                    if (!matchesGroup) return false;
+                    if (!q) return true;
+                    return (
+                      c.label.toLowerCase().includes(q) ||
+                      c.description.toLowerCase().includes(q) ||
+                      c.group.toLowerCase().includes(q) ||
+                      c.id.toLowerCase().includes(q)
+                    );
+                  })
+                  .sort((a, b) => a.label.localeCompare(b.label));
+
+                if (filteredCats.length === 0) {
+                  return (
+                    <View style={{ padding: 40, alignItems: 'center' }}>
+                      <Ionicons name="search-outline" size={32} color={theme.textMuted} />
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text, marginTop: 8 }}>
+                        No matching business categories
+                      </Text>
+                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 4 }}>
+                        Try another keyword or switch the filter to "All".
                       </Text>
                     </View>
-                    {isActive ? (
-                      <Ionicons name="checkmark-circle" size={22} color={theme.primary} />
-                    ) : (
-                      <Ionicons name="chevron-forward" size={16} color={theme.border} />
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+                  );
+                }
+
+                return filteredCats.map(cat => {
+                  const isActive = cat.id === categoryId;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      style={[
+                        styles.categoryOptionRow,
+                        {
+                          backgroundColor: isActive ? theme.primary + '12' : theme.background,
+                          borderColor: isActive ? theme.primary : theme.border,
+                        },
+                      ]}
+                      onPress={async () => {
+                        setSavingCategory(true);
+                        try {
+                          await updateCategory(cat.id);
+                          setCategoryModalVisible(false);
+                        } catch (err) {
+                          Alert.alert('Error', 'Failed to update category');
+                        } finally {
+                          setSavingCategory(false);
+                        }
+                      }}
+                      disabled={savingCategory}
+                    >
+                      <Text style={{ fontSize: 28, marginRight: 12 }}>{cat.emoji}</Text>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={[styles.categoryOptionTitle, { color: theme.text }]}>{cat.label}</Text>
+                          <View style={{ backgroundColor: theme.primary + '18', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 9, fontWeight: '700', color: theme.primary }}>{cat.group}</Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.categoryOptionDesc, { color: theme.textSecondary }]}>
+                          {cat.description}
+                        </Text>
+                      </View>
+                      {isActive ? (
+                        <Ionicons name="checkmark-circle" size={22} color={theme.primary} />
+                      ) : (
+                        <Ionicons name="chevron-forward" size={16} color={theme.border} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
             </ScrollView>
-          </Card>
+          </View>
         </View>
       </Modal>
 
@@ -1059,6 +1114,35 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
+  },
+  fullScreenModal: {
+    flex: 1,
+    padding: Platform.OS === 'web' ? 20 : 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullScreenModalInner: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 920,
+    borderRadius: Platform.OS === 'web' ? 20 : 0,
+    borderWidth: Platform.OS === 'web' ? 1 : 0,
+    padding: 20,
+    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+  },
+  searchBarBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === 'web' ? 10 : 8,
+    marginBottom: 12,
+  },
+  searchBarInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
   },
   categoryModalContainer: {
     width: '100%',
