@@ -150,7 +150,7 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
                 activeOpacity={0.85}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12.5 }}>
-                  Add New Product
+                  {categoryId === 'commission_shop' ? 'Add New Stock' : 'Add New Product'}
                 </Text>
                 <Ionicons name="add-circle" size={16} color="#FFFFFF" />
               </TouchableOpacity>

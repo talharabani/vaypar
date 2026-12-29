@@ -817,7 +817,9 @@ export default function ProductsScreen() {
                   </View>
                   <View>
                     <Text style={[styles.modalTitleNew, { color: theme.text }]}>
-                      {editingId ? 'Edit Product' : 'Add New Product'}
+                      {editingId
+                        ? (isCommissionShop ? 'Edit Stock' : 'Edit Product')
+                        : (isCommissionShop ? 'Add New Stock' : 'Add New Product')}
                     </Text>
                     <Text style={[styles.modalSubtitleNew, { color: theme.textSecondary }]}>
                       {editingId ? 'Update pricing, stock count & storefront visibility' : 'Fill details below to add product to catalog'}
@@ -1016,7 +1018,11 @@ export default function ProductsScreen() {
                   style={{ flex: 1 }}
                 />
                 <Button
-                  title={editingId ? 'Save Changes' : 'Add to Catalog'}
+                  title={
+                    editingId
+                      ? 'Save Changes'
+                      : (isCommissionShop ? 'Add to Stock' : 'Add to Catalog')
+                  }
                   variant="primary"
                   size="medium"
                   onPress={handleSaveProduct}

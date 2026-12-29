@@ -2,7 +2,7 @@ import { getDB } from './sqlite';
 import { calculateSaleBreakdown, MANDI_COMMODITY_TEMPLATES, toPaisa } from './commissionMath';
 import type { ChargeCalcMode, ChargeInput, ChargePayer, RateUnit, TrackingMode } from './commissionMath';
 
-export type PartyRole = 'buyer' | 'farmer' | 'both';
+export type PartyRole = 'buyer' | 'farmer' | 'aarhti' | 'both';
 export type LotOwnership = 'own' | 'commission';
 export type StockAdjustmentType = 'shortage' | 'wastage' | 'adjustment';
 export type CommissionPaymentMethod = 'cash' | 'bank' | 'cheque' | 'mobile_wallet';
@@ -634,6 +634,12 @@ export async function getParties(businessId: string, roleFilter?: PartyRole): Pr
   if (roleFilter === 'farmer') {
     return db.getAllAsync<CommissionParty>(
       `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('farmer', 'both') ORDER BY name ASC`,
+      [businessId]
+    );
+  }
+  if (roleFilter === 'aarhti') {
+    return db.getAllAsync<CommissionParty>(
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('aarhti', 'both') ORDER BY name ASC`,
       [businessId]
     );
   }
@@ -1819,5 +1825,66 @@ export async function reverseLedgerEntry(
     reversedEntryId: original.id,
     reversalReason: input.reason.trim(),
     createdBy: input.reversedBy,
+  });
+}
+
+/**
+ * Posts a POS (/bills) credit sale slip into the Commission Shop Khata.
+ * Finds or creates the party by phone/name in commission_parties and appends a debit entry.
+ */
+export async function recordPosCreditSaleToKhata(
+  businessId: string,
+  input: {
+    customerName: string;
+    customerPhone?: string;
+    invoiceId: string;
+    amountPaisa: number;
+    itemsSummary: string;
+    createdBy?: string;
+  }
+): Promise<void> {
+  await ensureCommissionDefaults(businessId);
+  const amountPaisa = Math.round(input.amountPaisa);
+  if (amountPaisa <= 0) return;
+
+  const db = await getDB();
+  const cleanName = input.customerName.trim() || 'Walk-in Customer';
+  const cleanPhone = (input.customerPhone || '').trim();
+
+  let party: CommissionParty | null = null;
+  if (cleanPhone) {
+    party =
+      (await db.getFirstAsync<CommissionParty>(
+        'SELECT * FROM commission_parties WHERE businessId = ? AND phone = ? AND active = 1',
+        [businessId, cleanPhone]
+      )) ?? null;
+  }
+  if (!party) {
+    party =
+      (await db.getFirstAsync<CommissionParty>(
+        'SELECT * FROM commission_parties WHERE businessId = ? AND LOWER(name) = LOWER(?) AND active = 1',
+        [businessId, cleanName]
+      )) ?? null;
+  }
+  if (!party) {
+    party = await upsertParty(businessId, {
+      name: cleanName,
+      phone: cleanPhone,
+      role: 'buyer',
+      openingBalancePaisa: 0,
+    });
+  }
+
+  const slipNo = input.invoiceId.replace(/^inv_/i, 'INV-').toUpperCase();
+  await postLedgerEntry(businessId, {
+    partyId: party.id,
+    entryDate: new Date().toISOString().split('T')[0],
+    entryType: 'sale',
+    referenceId: input.invoiceId,
+    slipNumber: slipNo,
+    description: `Credit Slip ${slipNo} — ${input.itemsSummary}`,
+    debitPaisa: amountPaisa,
+    creditPaisa: 0,
+    createdBy: input.createdBy || 'pos',
   });
 }

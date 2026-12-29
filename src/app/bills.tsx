@@ -23,11 +23,14 @@ import { ReceiptModal } from '../components/ReceiptModal';
 import { ReturnExchangeReceiptModal } from '../components/ReturnExchangeReceiptModal';
 import ScreenWrapper from '../components/ScreenWrapper';
 import { useAuth } from '../context/AuthContext';
+import { useBusinessCategory } from '../context/BusinessContext';
 import { useDatabase } from '../context/DatabaseContext';
 import { useRecentActivity } from '../context/RecentActivityContext';
 import { useTheme } from '../hooks/use-theme';
 import { useRouter } from 'expo-router';
 import { shareSalesReportPDF } from '../services/pdfGenerator';
+import * as commissionDb from '../services/commissionDb';
+import { toPaisa } from '../services/commissionMath';
 import * as sqlite from '../services/sqlite';
 import { validateCustomerName, validateCustomerPhone, detectCountryCode } from '../utils/phoneUtils';
 import { formatCustomerPhoneForWhatsApp } from '../utils/invoiceShare';
@@ -53,6 +56,7 @@ export default function BillsScreen() {
   } = useDatabase();
   const theme = useTheme();
   const { user } = useAuth();
+  const { categoryId } = useBusinessCategory();
 
   // Role helpers
   const isCashier = user?.role === 'cashier';
@@ -940,6 +944,20 @@ export default function BillsScreen() {
             await sqlite.addCreditTransaction(tx, targetAccount);
             updatedKhataBalance = (targetAccount.balance || 0) + invoiceTotals.total;
             loadCreditAccounts();
+
+            if (categoryId === 'commission_shop') {
+              const summary = invoiceItems
+                .map((it) => `${it.productName} x${it.quantity}`)
+                .join(', ');
+              await commissionDb.recordPosCreditSaleToKhata(businessId, {
+                customerName: targetCustomerName,
+                customerPhone: targetCustomerPhone,
+                invoiceId: newInvoiceId,
+                amountPaisa: toPaisa(invoiceTotals.total),
+                itemsSummary: summary || `${invoiceItems.length} items`,
+                createdBy: user.id,
+              });
+            }
           } catch (credErr) {
             console.warn('Failed to auto-log credit sale:', credErr);
           }

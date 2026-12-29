@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type {
@@ -39,7 +40,7 @@ import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
 
-type SubSection = 'lots' | 'products' | 'parties';
+type SubSection = 'stock' | 'lots' | 'parties';
 
 export function LotsAndProductsTab({
   businessId,
@@ -56,12 +57,13 @@ export function LotsAndProductsTab({
 }) {
   const theme = useTheme();
   const router = useRouter();
+  const { products: storeProducts } = useDatabase();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
   const maundKg = settings.maundKg || 40;
   const activeGrades = grades.filter((g) => g.active === 1);
 
-  const [section, setSection] = useState<SubSection>('lots');
+  const [section, setSection] = useState<SubSection>('stock');
   const [loading, setLoading] = useState(true);
   const [lots, setLots] = useState<CommissionLot[]>([]);
   const [products, setProducts] = useState<CommissionProduct[]>([]);
@@ -146,7 +148,7 @@ export function LotsAndProductsTab({
 
   useEffect(() => {
     if (initialAction === 'addProduct' && !loading) {
-      setSection('products');
+      setSection('stock');
       openProductModal();
     }
   }, [initialAction, loading]);
@@ -386,7 +388,7 @@ export function LotsAndProductsTab({
       {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={styles.pillRow}>
-          {(['lots', 'products', 'parties'] as SubSection[]).map((sec) => (
+          {(['stock', 'lots', 'parties'] as SubSection[]).map((sec) => (
             <TouchableOpacity
               key={sec}
               onPress={() => setSection(sec)}
@@ -399,20 +401,60 @@ export function LotsAndProductsTab({
               ]}
             >
               <Text style={{ color: section === sec ? '#FFF' : theme.text, fontWeight: '700', fontSize: 13 }}>
-                {sec === 'lots' ? 'Stock Lots' : sec === 'products' ? `Products (${products.length})` : `Farmers & Buyers (${parties.length})`}
+                {sec === 'stock'
+                  ? `Stock (${storeProducts.length})`
+                  : sec === 'lots'
+                    ? `Consignment Lots (${lots.length})`
+                    : `Khata Parties (${parties.length})`}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
         <View style={styles.actionBtns}>
+          <Button title="+ Add New Stock" size="small" onPress={() => router.push('/products?action=add' as any)} />
+          <Button title="+ Consignment Lot" size="small" variant="outline" onPress={openLotModal} />
           <Button title="+ Party" size="small" variant="outline" onPress={() => openPartyModal()} />
-          <Button title="+ Add Product" size="small" variant="outline" onPress={() => router.push('/products?action=add' as any)} />
-          <Button title="+ Stock-In" size="small" onPress={openLotModal} />
         </View>
       </View>
 
       {loading ? (
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
+      ) : section === 'stock' ? (
+        <View style={{ gap: 10 }}>
+          {storeProducts.length === 0 ? (
+            <Card style={styles.emptyCard}>
+              <Ionicons name="cube-outline" size={38} color={theme.textMuted} />
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>No Stock Added Yet</Text>
+              <Text style={{ color: theme.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 4 }}>
+                Tap "+ Add New Stock" to add Wheat, Maize, Rice, or Bags with unit (Maund, Kg, Ton, or Qty). It will immediately be available in POS.
+              </Text>
+              <Button title="+ Add New Stock" onPress={() => router.push('/products?action=add' as any)} style={{ marginTop: 12 }} />
+            </Card>
+          ) : (
+            <View style={[styles.lotList, isDesktop && styles.lotListDesktop]}>
+              {storeProducts.map((sp) => (
+                <Card key={sp.id} style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}>
+                  <View style={styles.lotHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>{sp.name}</Text>
+                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
+                        {sp.category || 'General'} · Unit: {(sp.unit || 'pcs').toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: sp.quantity > (sp.lowStockThreshold || 0) ? theme.success : theme.danger }}>
+                        {sp.quantity} {sp.unit || 'pcs'}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                        Sale: Rs {sp.price.toLocaleString('en-PK')}
+                      </Text>
+                    </View>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          )}
+        </View>
       ) : section === 'lots' ? (
         <View style={{ gap: 14 }}>
           {stockSummary.length > 0 && (
@@ -540,34 +582,6 @@ export function LotsAndProductsTab({
                 </Card>
               ))}
             </View>
-          )}
-        </View>
-      ) : section === 'products' ? (
-        <View style={{ gap: 10 }}>
-          {products.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No Products Added</Text>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                <Button title="Load Standard Mandi Items" variant="outline" onPress={handleLoadMandiTemplates} />
-                <Button title="+ Add Product" onPress={() => openProductModal()} />
-              </View>
-            </Card>
-          ) : (
-            products.map((p) => (
-              <Card key={p.id} style={styles.rowCard}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>
-                    {p.name} <Text style={{ fontSize: 12, color: theme.textSecondary }}>({p.category})</Text>
-                  </Text>
-                  <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-                    Mode: {p.trackingMode === 'quantity' ? 'Quantity (Pcs/Bags)' : 'Weight (Maund/Kg/Ton)'} · Grade: {p.defaultGradeName} · Rate: {formatPaisa(p.ratePaisa)} / {p.rateUnit}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => openProductModal(p)} style={{ padding: 6 }}>
-                  <Ionicons name="pencil-outline" size={18} color={theme.primary} />
-                </TouchableOpacity>
-              </Card>
-            ))
           )}
         </View>
       ) : (
