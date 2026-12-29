@@ -89,7 +89,11 @@ export type NavTab =
   | 'warranty'
   | 'returns'
   | 'services-pos'
-  | 'commission';
+  | 'commission-pos'
+  | 'commission-lots'
+  | 'commission-khata'
+  | 'commission-reports'
+  | 'commission-settings';
 
 export interface BusinessCategory {
   id: BusinessCategoryId;
@@ -482,7 +486,17 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
     group: 'Agriculture & Trading',
     modules: ['commission', 'expenses', 'staff'],
     dashboardWidgets: ['sales_today', 'credit_outstanding', 'stock_value', 'net_profit'],
-    navTabs: ['index', 'commission', 'expenses', 'staff', 'settings'],
+    navTabs: [
+      'index',
+      'commission-pos',
+      'commission-lots',
+      'commission-khata',
+      'commission-reports',
+      'commission-settings',
+      'expenses',
+      'staff',
+      'settings',
+    ],
   },
 
   // ─── General (fallback) ──────────────────────────────────────────────────

@@ -514,7 +514,7 @@ export default function SettingsScreen() {
             variant="primary"
             size="medium"
             icon={<Ionicons name="leaf-outline" size={18} color="#FFFFFF" />}
-            onPress={() => router.push('/commission?tab=settings' as any)}
+            onPress={() => router.push('/commission/settings' as any)}
             style={{ marginTop: 10 }}
           />
         )}

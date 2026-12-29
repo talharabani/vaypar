@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
+import { useBusinessCategory } from '../context/BusinessContext';
 import { useNotificationContext } from '../context/NotificationContext';
 import { useTheme } from '../hooks/use-theme';
 import { CommandPalette } from './CommandPalette';
@@ -23,9 +25,11 @@ interface ScreenWrapperProps {
 
 export default function ScreenWrapper({ children, style, title, headerRight, hideHeader, hideAddProduct }: ScreenWrapperProps) {
   const theme = useTheme();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const { user } = useAuth();
+  const { categoryId } = useBusinessCategory();
   const { unreadCount } = useNotificationContext();
   const [paletteVisible, setPaletteVisible] = useState(false);
   const [notifVisible, setNotifVisible] = useState(false);
@@ -141,6 +145,10 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
                   shadowRadius: 4,
                 }}
                 onPress={() => {
+                  if (categoryId === 'commission_shop') {
+                    router.push('/commission/lots?action=addProduct' as any);
+                    return;
+                  }
                   if (Platform.OS === 'web') {
                     window.location.href = '/products';
                   }

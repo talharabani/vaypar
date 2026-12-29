@@ -68,12 +68,17 @@ const TAB_CONFIG: Record<NavTab, {
   warranty:   { name: 'warranty/index',  title: 'Warranty',       label: 'Warranty',    icon: 'shield-checkmark-outline', iconFocused: 'shield-checkmark', hideFromRoles: ['kitchen','cook'] },
   returns:    { name: 'returns',          title: 'Exchange & Refund', label: 'Exchange & Refund', icon: 'repeat-outline',        iconFocused: 'repeat',           hideFromRoles: ['kitchen','cook'] },
   'services-pos': { name: 'services-pos', title: 'Personalized Services', label: 'Custom Services', icon: 'sparkles-outline',   iconFocused: 'sparkles',         hideFromRoles: ['kitchen','cook'] },
-  commission: { name: 'commission',       title: 'Commission Shop', label: 'Aarhat / Mandi',  icon: 'leaf-outline',             iconFocused: 'leaf',             hideFromRoles: ['kitchen','cook'] },
+  'commission-pos':      { name: 'commission/index',    title: 'Aarhat POS / Sale',  label: 'POS / Sale',      icon: 'receipt-outline',   iconFocused: 'receipt',   hideFromRoles: ['kitchen','cook'] },
+  'commission-lots':     { name: 'commission/lots',     title: 'Stock & Lots',       label: 'Stock & Lots',    icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
+  'commission-khata':    { name: 'commission/khata',    title: 'Khata Ledger',       label: 'Khata',           icon: 'book-outline',      iconFocused: 'book',      hideFromRoles: ['kitchen','cook'] },
+  'commission-reports':  { name: 'commission/reports',  title: 'Aarhat Reports',     label: 'Reports',         icon: 'bar-chart-outline', iconFocused: 'bar-chart', hideFromRoles: ['kitchen','cook','cashier'] },
+  'commission-settings': { name: 'commission/settings', title: 'Aarhat Settings',    label: 'Aarhat Settings', icon: 'leaf-outline',      iconFocused: 'leaf',      hideFromRoles: ['kitchen','cook','cashier'] },
 };
 
 const ALL_TABS: NavTab[] = [
   'index','revenue','products','bills','services-pos','returns','expenses','staff','activity','settings',
-  'restaurant','udhar','grocery','pharmacy','tailor','gym','salon','crm','queue','warranty','commission',
+  'restaurant','udhar','grocery','pharmacy','tailor','gym','salon','crm','queue','warranty',
+  'commission-pos','commission-lots','commission-khata','commission-reports','commission-settings',
 ];
 
 // ─── Shared sidebar nav items renderer ───────────────────────────────────────
@@ -581,7 +586,14 @@ export default function AppTabs() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const isKitchen = user?.role === 'kitchen' || user?.role === 'cook';
-  const activeTabs = new Set<NavTab>(loadingCategory ? ['index','revenue','settings','crm','returns','services-pos'] : [...category.navTabs, 'revenue', 'crm', 'returns', 'services-pos']);
+  const isCommissionShop = category.id === 'commission_shop';
+  const activeTabs = new Set<NavTab>(
+    loadingCategory
+      ? ['index', 'revenue', 'settings', 'crm', 'returns', 'services-pos']
+      : isCommissionShop
+        ? category.navTabs
+        : [...category.navTabs, 'revenue', 'crm', 'returns', 'services-pos']
+  );
 
   function shouldHide(tabId: NavTab): boolean {
     const cfg = TAB_CONFIG[tabId];

@@ -38,11 +38,13 @@ export function LotsAndProductsTab({
   settings,
   grades,
   createdBy,
+  initialAction,
 }: {
   businessId: string;
   settings: CommissionSettings;
   grades: CommissionGrade[];
   createdBy: string;
+  initialAction?: string;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -130,6 +132,13 @@ export function LotsAndProductsTab({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (initialAction === 'addProduct' && !loading) {
+      setSection('products');
+      openProductModal();
+    }
+  }, [initialAction, loading]);
 
   // ─── Product Handlers ──────────────────────────────────────────────────────
   const openProductModal = (prod?: CommissionProduct) => {
