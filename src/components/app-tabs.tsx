@@ -68,7 +68,7 @@ const TAB_CONFIG: Record<NavTab, {
   warranty:   { name: 'warranty/index',  title: 'Warranty',       label: 'Warranty',    icon: 'shield-checkmark-outline', iconFocused: 'shield-checkmark', hideFromRoles: ['kitchen','cook'] },
   returns:    { name: 'returns',          title: 'Exchange & Refund', label: 'Exchange & Refund', icon: 'repeat-outline',        iconFocused: 'repeat',           hideFromRoles: ['kitchen','cook'] },
   'services-pos': { name: 'services-pos', title: 'Personalized Services', label: 'Custom Services', icon: 'sparkles-outline',   iconFocused: 'sparkles',         hideFromRoles: ['kitchen','cook'] },
-  'commission-pos':      { name: 'commission/index',    title: 'POS',                label: 'POS',             icon: 'receipt-outline',   iconFocused: 'receipt',   hideFromRoles: ['kitchen','cook'] },
+  'commission-pos':      { name: 'commission/index',    title: 'Aarhat Sale',        label: 'Aarhat Sale',     icon: 'leaf-outline',      iconFocused: 'leaf',      hideFromRoles: ['kitchen','cook'] },
   'commission-lots':     { name: 'commission/lots',     title: 'Inventory',          label: 'Inventory',       icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
   'commission-khata':    { name: 'commission/khata',    title: 'Khata',              label: 'Khata',           icon: 'book-outline',      iconFocused: 'book',      hideFromRoles: ['kitchen','cook'] },
   'commission-reports':  { name: 'commission/reports',  title: 'Reports',            label: 'Reports',         icon: 'bar-chart-outline', iconFocused: 'bar-chart', hideFromRoles: ['kitchen','cook','cashier'] },

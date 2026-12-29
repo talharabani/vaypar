@@ -126,7 +126,8 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
       case 'commission_shop':
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
-          { label: 'POS', icon: 'receipt-outline', route: '/commission' },
+          { label: 'POS / Billing', icon: 'receipt-outline', route: '/bills' },
+          { label: 'Aarhat Sale', icon: 'leaf-outline', route: '/commission' },
           { label: 'Inventory', icon: 'cube-outline', route: '/commission/lots' },
           { label: 'Khata', icon: 'book-outline', route: '/commission/khata' },
           { label: 'Revenue', icon: 'trending-up-outline', route: '/revenue' },
