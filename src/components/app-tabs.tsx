@@ -38,6 +38,9 @@ export function isTabActive(id: NavTab, pathname: string): boolean {
     return pathname === '/' || pathname === '/index' || pathname === '';
   }
   const route = getTabRoute(id);
+  if (id.startsWith('commission-')) {
+    return pathname === route;
+  }
   return pathname === route || pathname.startsWith(route + '/');
 }
 

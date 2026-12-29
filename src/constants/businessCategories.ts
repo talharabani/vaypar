@@ -489,7 +489,6 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
     navTabs: [
       'index',
       'bills',
-      'commission-pos',
       'commission-lots',
       'commission-khata',
       'revenue',
