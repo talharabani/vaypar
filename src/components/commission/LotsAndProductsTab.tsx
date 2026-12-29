@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -54,6 +55,7 @@ export function LotsAndProductsTab({
   initialAction?: string;
 }) {
   const theme = useTheme();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
   const maundKg = settings.maundKg || 40;
@@ -403,9 +405,8 @@ export function LotsAndProductsTab({
           ))}
         </View>
         <View style={styles.actionBtns}>
-          <Button title="Load Mandi Items" size="small" variant="outline" onPress={handleLoadMandiTemplates} />
           <Button title="+ Party" size="small" variant="outline" onPress={() => openPartyModal()} />
-          <Button title="+ Product" size="small" variant="outline" onPress={() => openProductModal()} />
+          <Button title="+ Add Product" size="small" variant="outline" onPress={() => router.push('/products?action=add' as any)} />
           <Button title="+ Stock-In" size="small" onPress={openLotModal} />
         </View>
       </View>

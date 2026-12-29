@@ -23,8 +23,8 @@ interface DatabaseContextType {
   triggerSync: () => Promise<void>;
   
   // Product Operations
-  addProduct: (name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number) => Promise<void>;
-  editProduct: (id: string, name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number) => Promise<void>;
+  addProduct: (name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number, unit?: string) => Promise<void>;
+  editProduct: (id: string, name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number, unit?: string) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   
   // Invoice Operations
@@ -264,7 +264,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
   // ==========================================
   // Product Operations (RBAC Enforced)
   // ==========================================
-  const addProduct = async (name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number) => {
+  const addProduct = async (name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number, unit?: string) => {
     if (!user) throw new Error('Authentication required');
     if (!isInventoryRole(user.role)) throw new Error('Access denied. You do not have permission to add products.');
     
@@ -282,6 +282,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
       purchasePrice: purchasePrice ?? 0,
       boxLocation: boxLocation ?? null,
       listOnStore: listOnStore ?? 0,
+      unit: unit ?? null,
       synced: 0,
       lastUpdated: now,
       deleted: 0
@@ -293,7 +294,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
     triggerSync();
   };
 
-  const editProduct = async (id: string, name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number) => {
+  const editProduct = async (id: string, name: string, price: number, quantity: number, category: string, lowStockThreshold: number, purchasePrice?: number, boxLocation?: string, listOnStore?: number, unit?: string) => {
     if (!user) throw new Error('Authentication required');
     if (!isInventoryRole(user.role)) throw new Error('Access denied. You do not have permission to edit products.');
     
@@ -314,7 +315,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
       listOnStore: listOnStore ?? existing?.listOnStore ?? 0,
       sku: existing?.sku ?? null,
       barcode: existing?.barcode ?? null,
-      unit: existing?.unit ?? null,
+      unit: unit !== undefined ? unit : (existing?.unit ?? null),
       brand: existing?.brand ?? null,
       supplier: existing?.supplier ?? null,
       tax: existing?.tax ?? 0,

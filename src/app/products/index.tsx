@@ -1,25 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-    Alert,
-    FlatList,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TouchableOpacity,
-    View,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Input } from '../../components/Input';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import { useAuth } from '../../context/AuthContext';
+import { useBusinessCategory } from '../../context/BusinessContext';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../hooks/use-theme';
 import type { Product } from '../../services/sqlite';
@@ -28,6 +29,9 @@ export default function ProductsScreen() {
   const { products, addProduct, editProduct, deleteProduct } = useDatabase();
   const theme = useTheme();
   const router = useRouter();
+  const params = useLocalSearchParams<{ action?: string }>();
+  const { categoryId } = useBusinessCategory();
+  const isCommissionShop = categoryId === 'commission_shop';
   const { user } = useAuth();
   const isCashier = user?.role === 'cashier';
   const isOwner = user?.role === 'owner';
@@ -49,6 +53,7 @@ export default function ProductsScreen() {
   const [category, setCategory] = useState('');
   const [boxLocation, setBoxLocation] = useState('');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
+  const [unit, setUnit] = useState<string>('pcs');
   const [listOnStore, setListOnStore] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -72,8 +77,8 @@ export default function ProductsScreen() {
   const filteredProducts = useMemo(() => {
     return products.filter(p => {
       const ms = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                 (p.category || '').toLowerCase().includes(search.toLowerCase()) ||
-                 (p.boxLocation || '').toLowerCase().includes(search.toLowerCase());
+        (p.category || '').toLowerCase().includes(search.toLowerCase()) ||
+        (p.boxLocation || '').toLowerCase().includes(search.toLowerCase());
       const mc = selectedCategory === 'All' || p.category === selectedCategory;
       return ms && mc;
     });
@@ -84,8 +89,15 @@ export default function ProductsScreen() {
     setEditingId(null);
     setName(''); setSalePrice(''); setPurchasePrice('');
     setQuantity(''); setCategory(''); setBoxLocation('');
-    setLowStockThreshold('5'); setListOnStore(false); setFormError('');
+    setLowStockThreshold('5'); setUnit(isCommissionShop ? 'maund' : 'pcs'); setListOnStore(false); setFormError('');
   };
+
+  useEffect(() => {
+    if (params.action === 'add') {
+      resetForm();
+      setModalVisible(true);
+    }
+  }, [params.action]);
 
   const handleOpenAddModal = () => { resetForm(); setModalVisible(true); };
 
@@ -99,6 +111,7 @@ export default function ProductsScreen() {
     setCategory(product.category || '');
     setBoxLocation(product.boxLocation || '');
     setLowStockThreshold((product.lowStockThreshold ?? 5).toString());
+    setUnit(product.unit || (isCommissionShop ? 'maund' : 'pcs'));
     setListOnStore((product.listOnStore ?? 0) === 1);
     setFormError('');
     setModalVisible(true);
@@ -120,11 +133,11 @@ export default function ProductsScreen() {
       if (editingId) {
         await editProduct(editingId, name.trim(), parsedSalePrice, parsedQty,
           category.trim() || 'General', parsedThreshold,
-          parsedPurchasePrice, boxLocation.trim() || undefined, listOnStore ? 1 : 0);
+          parsedPurchasePrice, boxLocation.trim() || undefined, listOnStore ? 1 : 0, isCommissionShop ? unit : undefined);
       } else {
         await addProduct(name.trim(), parsedSalePrice, parsedQty,
           category.trim() || 'General', parsedThreshold,
-          parsedPurchasePrice, boxLocation.trim() || undefined, listOnStore ? 1 : 0);
+          parsedPurchasePrice, boxLocation.trim() || undefined, listOnStore ? 1 : 0, isCommissionShop ? unit : undefined);
       }
       setModalVisible(false);
     } catch (err: any) {
@@ -384,7 +397,7 @@ export default function ProductsScreen() {
                     {item.quantity} units
                   </Text>
                 </TouchableOpacity>
-                
+
                 {/* Card Quick Actions: Restock, Edit, Delete (Independent touch targets) */}
                 <View style={styles.cardActionsContainer}>
                   <TouchableOpacity
@@ -914,6 +927,41 @@ export default function ProductsScreen() {
                 {/* Section 3: Inventory Counts */}
                 <View style={styles.formSection}>
                   <Text style={[styles.formSectionTitle, { color: theme.textSecondary }]}>INVENTORY LEVELS</Text>
+                  {isCommissionShop && (
+                    <View style={{ marginBottom: 10 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>
+                        Measurement / Unit (وزن یا تعداد)
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                        {([
+                          ['maund', 'Maund (من)'],
+                          ['kg', 'Kg (کلو)'],
+                          ['ton', 'Ton (ٹن)'],
+                          ['pcs', 'Qty / Bags (تعداد)'],
+                        ] as const).map(([uVal, uLabel]) => {
+                          const active = unit === uVal;
+                          return (
+                            <TouchableOpacity
+                              key={uVal}
+                              onPress={() => setUnit(uVal)}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                backgroundColor: active ? theme.primary : theme.background,
+                                borderColor: active ? theme.primary : theme.border,
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFF' : theme.text }}>
+                                {uLabel}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
                   <View style={styles.row}>
                     <View style={styles.half}>
                       <Input
@@ -1056,8 +1104,8 @@ const styles = StyleSheet.create({
     borderWidth: Platform.OS === 'web' ? 1 : 0,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.3)',
-        } as any)
+        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.3)',
+      } as any)
       : {}),
   },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
@@ -1121,11 +1169,11 @@ const styles = StyleSheet.create({
     maxHeight: Platform.OS === 'web' ? ('88vh' as any) : '94%',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.04)',
-        } as any)
+        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.04)',
+      } as any)
       : {
-          elevation: 24,
-        }),
+        elevation: 24,
+      }),
   },
   modalHeaderNew: {
     flexDirection: 'row',
@@ -1270,11 +1318,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.35)',
-        } as any)
+        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.35)',
+      } as any)
       : {
-          elevation: 24,
-        }),
+        elevation: 24,
+      }),
   },
   deleteIconBadge: {
     width: 56,
