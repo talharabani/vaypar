@@ -133,6 +133,7 @@ const CAT_IMAGES: Record<string, string> = {
   event_management:  'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=480&q=75',
   gym:               'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=480&q=75',
   fitness_center:    'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=480&q=75',
+  commission_shop:   'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?w=480&q=75',
   general:           'https://images.unsplash.com/photo-1444653614773-995cb1ef9efa?w=480&q=75',
 };
 
@@ -146,8 +147,9 @@ const GROUP_HERO: Record<string, string> = {
   'Real Estate':         'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=900&q=80',
   'Beauty & Wellness':   'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=900&q=80',
   'Events & Hospitality':'https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=900&q=80',
-  'Fitness & Health':    'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=900&q=80',
-  'Other':               'https://images.unsplash.com/photo-1444653614773-995cb1ef9efa?w=900&q=80',
+  'Fitness & Health':      'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=900&q=80',
+  'Agriculture & Trading': 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?w=900&q=80',
+  'Other':                 'https://images.unsplash.com/photo-1444653614773-995cb1ef9efa?w=900&q=80',
 };
 
 // ─── Demo Profiles ────────────────────────────────────────────────────────────

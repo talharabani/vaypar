@@ -123,6 +123,14 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
           { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
           { label: 'Installation Reports', icon: 'analytics-outline', route: '/activity' },
         ];
+      case 'commission_shop':
+        return [
+          { label: 'Dashboard', icon: 'home-outline', route: '/' },
+          { label: 'Aarhat Workspace', icon: 'leaf-outline', route: '/commission' },
+          { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
+          { label: 'Staff Roster', icon: 'people-outline', route: '/staff' },
+          { label: 'Settings', icon: 'settings-outline', route: '/settings' },
+        ];
       default:
         // Grocery / General category
         return [

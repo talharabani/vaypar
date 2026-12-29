@@ -68,11 +68,12 @@ const TAB_CONFIG: Record<NavTab, {
   warranty:   { name: 'warranty/index',  title: 'Warranty',       label: 'Warranty',    icon: 'shield-checkmark-outline', iconFocused: 'shield-checkmark', hideFromRoles: ['kitchen','cook'] },
   returns:    { name: 'returns',          title: 'Exchange & Refund', label: 'Exchange & Refund', icon: 'repeat-outline',        iconFocused: 'repeat',           hideFromRoles: ['kitchen','cook'] },
   'services-pos': { name: 'services-pos', title: 'Personalized Services', label: 'Custom Services', icon: 'sparkles-outline',   iconFocused: 'sparkles',         hideFromRoles: ['kitchen','cook'] },
+  commission: { name: 'commission',       title: 'Commission Shop', label: 'Aarhat / Mandi',  icon: 'leaf-outline',             iconFocused: 'leaf',             hideFromRoles: ['kitchen','cook'] },
 };
 
 const ALL_TABS: NavTab[] = [
   'index','revenue','products','bills','services-pos','returns','expenses','staff','activity','settings',
-  'restaurant','udhar','grocery','pharmacy','tailor','gym','salon','crm','queue','warranty',
+  'restaurant','udhar','grocery','pharmacy','tailor','gym','salon','crm','queue','warranty','commission',
 ];
 
 // ─── Shared sidebar nav items renderer ───────────────────────────────────────

@@ -1,0 +1,162 @@
+/**
+ * Pure integer arithmetic & unit conversion helpers for Commission Shop (Aarhat).
+ *
+ * - All weights are stored and calculated in integer grams (1 kg = 1,000 g).
+ * - All money values are stored and calculated in integer paisa (1 PKR = 100 paisa).
+ * - Percentage rates are stored in integer basis points (1% = 100 bps, 2.5% = 250 bps).
+ * - Rounding rule: half-up to the nearest paisa (Math.round).
+ */
+
+export type RateUnit = 'maund' | 'kg';
+export type ChargeCalcMode = 'percent' | 'per_maund' | 'fixed';
+export type ChargePayer = 'buyer' | 'farmer' | 'shop';
+
+export interface ChargeInput {
+  id: string;
+  code: string;
+  name: string;
+  nameUr?: string;
+  calcMode: ChargeCalcMode;
+  /** Basis points when calcMode === 'percent'; paisa otherwise */
+  rate: number;
+  payer: ChargePayer;
+}
+
+export interface ComputedChargeLine extends ChargeInput {
+  amountPaisa: number;
+}
+
+export interface SaleCalculationResult {
+  grossAmountPaisa: number;
+  charges: ComputedChargeLine[];
+  buyerChargesPaisa: number;
+  farmerChargesPaisa: number;
+  shopChargesPaisa: number;
+  buyerTotalPaisa: number;
+  farmerNetPaisa: number;
+}
+
+export const ROUNDING_RULE_DOC =
+  'Half-up rounding (Math.round) to the nearest paisa (1/100 PKR). Weights are exact integer grams.';
+
+export function toPaisa(rupees: number): number {
+  if (!Number.isFinite(rupees)) return 0;
+  return Math.round(rupees * 100);
+}
+
+export function paisaToRupees(paisa: number): number {
+  return paisa / 100;
+}
+
+export function formatPaisa(paisa: number, showDecimals = false): string {
+  const abs = Math.abs(paisa);
+  const rupees = abs / 100;
+  const formatted = showDecimals
+    ? rupees.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : Math.round(rupees).toLocaleString('en-PK');
+  return `${paisa < 0 ? '-' : ''}Rs ${formatted}`;
+}
+
+export function toGrams(maunds: number, kg: number, maundKg = 40): number {
+  const safeMaundKg = maundKg > 0 ? maundKg : 40;
+  const m = Number.isFinite(maunds) ? maunds : 0;
+  const k = Number.isFinite(kg) ? kg : 0;
+  return Math.round(m * safeMaundKg * 1000 + k * 1000);
+}
+
+export function fromGrams(grams: number, maundKg = 40): { maunds: number; kg: number; totalKg: number } {
+  const safeMaundKg = maundKg > 0 ? maundKg : 40;
+  const safeGrams = Math.max(0, Math.round(grams));
+  const maundGrams = safeMaundKg * 1000;
+  const maunds = Math.floor(safeGrams / maundGrams);
+  const remGrams = safeGrams - maunds * maundGrams;
+  const kg = Number((remGrams / 1000).toFixed(3));
+  const totalKg = Number((safeGrams / 1000).toFixed(3));
+  return { maunds, kg, totalKg };
+}
+
+export function formatWeight(grams: number, maundKg = 40, lang: 'en' | 'ur' | 'bilingual' = 'en'): string {
+  const { maunds, kg, totalKg } = fromGrams(grams, maundKg);
+  const kgLabel = kg % 1 === 0 ? kg.toFixed(0) : kg.toFixed(2).replace(/\.?0+$/, '');
+  const totalKgLabel = totalKg % 1 === 0 ? totalKg.toFixed(0) : totalKg.toFixed(2).replace(/\.?0+$/, '');
+  if (lang === 'ur') {
+    return `${maunds} من ${kgLabel} کلو (${totalKgLabel} کلو)`;
+  }
+  return `${maunds}m ${kgLabel}kg (${totalKgLabel} kg)`;
+}
+
+export function calculateGrossAmountPaisa(
+  weightGrams: number,
+  ratePaisa: number,
+  rateUnit: RateUnit,
+  maundKg = 40
+): number {
+  if (weightGrams <= 0 || ratePaisa <= 0) return 0;
+  if (rateUnit === 'kg') {
+    return Math.round((weightGrams * ratePaisa) / 1000);
+  }
+  const safeMaundKg = maundKg > 0 ? maundKg : 40;
+  return Math.round((weightGrams * ratePaisa) / (safeMaundKg * 1000));
+}
+
+export function calculateChargeAmountPaisa(
+  grossAmountPaisa: number,
+  weightGrams: number,
+  calcMode: ChargeCalcMode,
+  rate: number,
+  maundKg = 40
+): number {
+  if (rate <= 0) return 0;
+  if (calcMode === 'percent') {
+    return Math.round((grossAmountPaisa * rate) / 10000);
+  }
+  if (calcMode === 'per_maund') {
+    const safeMaundKg = maundKg > 0 ? maundKg : 40;
+    return Math.round((weightGrams * rate) / (safeMaundKg * 1000));
+  }
+  return Math.round(rate);
+}
+
+export function calculateSaleBreakdown(params: {
+  weightGrams: number;
+  ratePaisa: number;
+  rateUnit: RateUnit;
+  maundKg: number;
+  charges: ChargeInput[];
+}): SaleCalculationResult {
+  const grossAmountPaisa = calculateGrossAmountPaisa(
+    params.weightGrams,
+    params.ratePaisa,
+    params.rateUnit,
+    params.maundKg
+  );
+
+  let buyerChargesPaisa = 0;
+  let farmerChargesPaisa = 0;
+  let shopChargesPaisa = 0;
+
+  const computed: ComputedChargeLine[] = params.charges.map((ch) => {
+    const amountPaisa = calculateChargeAmountPaisa(
+      grossAmountPaisa,
+      params.weightGrams,
+      ch.calcMode,
+      ch.rate,
+      params.maundKg
+    );
+    if (ch.payer === 'buyer') buyerChargesPaisa += amountPaisa;
+    else if (ch.payer === 'farmer') farmerChargesPaisa += amountPaisa;
+    else shopChargesPaisa += amountPaisa;
+
+    return { ...ch, amountPaisa };
+  });
+
+  return {
+    grossAmountPaisa,
+    charges: computed,
+    buyerChargesPaisa,
+    farmerChargesPaisa,
+    shopChargesPaisa,
+    buyerTotalPaisa: grossAmountPaisa + buyerChargesPaisa,
+    farmerNetPaisa: Math.max(0, grossAmountPaisa - farmerChargesPaisa),
+  };
+}

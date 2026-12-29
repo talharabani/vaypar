@@ -43,7 +43,8 @@ export type BusinessCategoryId =
   | 'dairy'
   | 'juice_bar'
   | 'coffee_shop'
-  | 'clinic';
+  | 'clinic'
+  | 'commission_shop';
 
 export type DashboardWidget =
   | 'sales_today'
@@ -87,7 +88,8 @@ export type NavTab =
   | 'queue'
   | 'warranty'
   | 'returns'
-  | 'services-pos';
+  | 'services-pos'
+  | 'commission';
 
 export interface BusinessCategory {
   id: BusinessCategoryId;
@@ -469,6 +471,18 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
     modules: ['gym', 'staff', 'expenses'],
     dashboardWidgets: ['members_active', 'due_members', 'attendance_today', 'sales_today'],
     navTabs: ['index', 'gym', 'expenses', 'staff', 'settings'],
+  },
+
+  // ─── Agriculture & Trading ───────────────────────────────────────────────
+  {
+    id: 'commission_shop',
+    label: 'Commission Shop (Aarhat)',
+    emoji: '🌾',
+    description: 'Grain market / mandi aarhat, lots & khata',
+    group: 'Agriculture & Trading',
+    modules: ['commission', 'expenses', 'staff'],
+    dashboardWidgets: ['sales_today', 'credit_outstanding', 'stock_value', 'net_profit'],
+    navTabs: ['index', 'commission', 'expenses', 'staff', 'settings'],
   },
 
   // ─── General (fallback) ──────────────────────────────────────────────────
