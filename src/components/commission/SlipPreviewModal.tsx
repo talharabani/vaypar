@@ -1,0 +1,199 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useTheme } from '../../hooks/use-theme';
+import * as commissionDb from '../../services/commissionDb';
+import type { CommissionPayment, CommissionSale, CommissionSaleCharge, CommissionSettings } from '../../services/commissionDb';
+import { formatPaisa, formatWeight } from '../../services/commissionMath';
+import {
+  generateAarhatThermalSlipText,
+  generateBuyerSaleSlipHTML,
+  generateFarmerSettlementSlipHTML,
+  generatePaymentSlipHTML,
+  printA4Html,
+  printThermalText,
+  shareOrDownloadPdf,
+  ShopPrintInfo,
+} from '../../services/commissionPrinting';
+import { Button } from '../Button';
+import { Card } from '../Card';
+
+export function SlipPreviewModal({
+  visible,
+  onClose,
+  businessId,
+  shop,
+  settings,
+  saleId,
+  paymentId,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  businessId: string;
+  shop: ShopPrintInfo;
+  settings: CommissionSettings;
+  saleId?: string | null;
+  paymentId?: string | null;
+}) {
+  const theme = useTheme();
+  const [sale, setSale] = useState<CommissionSale | null>(null);
+  const [charges, setCharges] = useState<CommissionSaleCharge[]>([]);
+  const [payment, setPayment] = useState<CommissionPayment | null>(null);
+  const [copyType, setCopyType] = useState<'buyer' | 'farmer'>('buyer');
+
+  useEffect(() => {
+    if (!visible) return;
+    setSale(null);
+    setPayment(null);
+    setCopyType('buyer');
+
+    (async () => {
+      if (saleId) {
+        const [salesList, chList] = await Promise.all([
+          commissionDb.getSales(businessId, 200),
+          commissionDb.getSaleCharges(businessId, saleId),
+        ]);
+        setSale(salesList.find((s) => s.id === saleId) || null);
+        setCharges(chList);
+      } else if (paymentId) {
+        const pmts = await commissionDb.getPayments(businessId, 200);
+        setPayment(pmts.find((p) => p.id === paymentId) || null);
+      }
+    })();
+  }, [visible, businessId, saleId, paymentId]);
+
+  if (!visible) return null;
+
+  const getHtml = () => {
+    if (sale) {
+      return copyType === 'farmer'
+        ? generateFarmerSettlementSlipHTML(shop, settings, sale, charges)
+        : generateBuyerSaleSlipHTML(shop, settings, sale, charges);
+    }
+    if (payment) {
+      return generatePaymentSlipHTML(shop, settings, payment);
+    }
+    return '';
+  };
+
+  const handlePrintA4 = async () => {
+    const html = getHtml();
+    if (html) await printA4Html(html);
+  };
+
+  const handlePrintThermal = async () => {
+    if (sale) {
+      const txt = generateAarhatThermalSlipText(shop, sale, charges, copyType);
+      await printThermalText(txt);
+    } else if (payment) {
+      const txt = `${shop.businessName}\nPAYMENT SLIP: ${payment.slipNumber}\nDate: ${payment.paymentDate}\nParty: ${payment.partyName}\nAmount: ${formatPaisa(payment.amountPaisa)}\nMethod: ${payment.paymentMethod}`;
+      await printThermalText(txt);
+    }
+  };
+
+  const handleShare = async () => {
+    const html = getHtml();
+    if (!html) return;
+    const filename = sale ? `${sale.slipNumber}_${copyType}` : payment ? payment.slipNumber : 'slip';
+    const summary = sale
+      ? `${shop.businessName} - Slip ${sale.slipNumber}: ${sale.productName} ${formatWeight(sale.weightGrams, sale.maundKgSnapshot)}, Total ${formatPaisa(copyType === 'buyer' ? sale.buyerTotalPaisa : sale.farmerNetPaisa)}`
+      : `Payment ${payment?.slipNumber}: ${formatPaisa(payment?.amountPaisa || 0)}`;
+    await shareOrDownloadPdf(html, filename, '', summary);
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Card style={[styles.box, { backgroundColor: theme.backgroundElement }]}>
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: theme.text }]}>
+              {sale ? `Slip ${sale.slipNumber}` : payment ? `Payment ${payment.slipNumber}` : 'Slip Preview'}
+            </Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={22} color={theme.text} />
+            </TouchableOpacity>
+          </View>
+
+          {sale && sale.ownership === 'commission' && (
+            <View style={styles.toggleRow}>
+              {(['buyer', 'farmer'] as const).map((ct) => (
+                <TouchableOpacity
+                  key={ct}
+                  onPress={() => setCopyType(ct)}
+                  style={[
+                    styles.toggleBtn,
+                    {
+                      backgroundColor: copyType === ct ? theme.primary : theme.background,
+                      borderColor: copyType === ct ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: copyType === ct ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                    {ct === 'buyer' ? 'Buyer Slip' : 'Farmer Settlement Slip'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          <ScrollView style={[styles.previewBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
+            {sale ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontWeight: '800', fontSize: 15, color: theme.text }}>{shop.businessName}</Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {copyType === 'buyer' ? `Buyer: ${sale.buyerName}` : `Farmer: ${sale.farmerName}`} · {sale.saleDate}
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, marginTop: 4 }}>
+                  {sale.productName} (Grade {sale.gradeName}) — {formatWeight(sale.weightGrams, sale.maundKgSnapshot, settings.language)}
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  Rate: {formatPaisa(sale.ratePaisa)}/{sale.rateUnit} · Gross: {formatPaisa(sale.grossAmountPaisa)}
+                </Text>
+                {charges
+                  .filter((c) => c.payer === copyType && c.amountPaisa > 0)
+                  .map((c) => (
+                    <Text key={c.id} style={{ fontSize: 12, color: theme.textSecondary }}>
+                      {c.name}: {copyType === 'farmer' ? '-' : '+'}{formatPaisa(c.amountPaisa)}
+                    </Text>
+                  ))}
+                <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary, marginTop: 6 }}>
+                  {copyType === 'buyer'
+                    ? `Buyer Total: ${formatPaisa(sale.buyerTotalPaisa)} (Bal: ${formatPaisa(sale.balancePaisa)})`
+                    : `Farmer Net Credited: ${formatPaisa(sale.farmerNetPaisa)}`}
+                </Text>
+              </View>
+            ) : payment ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontWeight: '800', fontSize: 15, color: theme.text }}>{shop.businessName}</Text>
+                <Text style={{ fontSize: 13, color: theme.text }}>Party: {payment.partyName}</Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {payment.paymentDate} · {payment.direction.toUpperCase()} · {payment.paymentMethod.toUpperCase()}
+                </Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary }}>
+                  Amount: {formatPaisa(payment.amountPaisa)}
+                </Text>
+              </View>
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.actions}>
+            <Button title="Print A4 / PDF" size="small" onPress={handlePrintA4} style={{ flex: 1 }} />
+            <Button title="Thermal 58mm" size="small" variant="outline" onPress={handlePrintThermal} style={{ flex: 1 }} />
+            <Button title="Share / WA" size="small" variant="outline" onPress={handleShare} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  box: { width: '100%', maxWidth: 480, padding: 18 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  title: { fontSize: 17, fontWeight: '800' },
+  toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  toggleBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
+  previewBox: { maxHeight: 280, padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 14 },
+  actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+});

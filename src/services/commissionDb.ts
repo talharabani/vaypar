@@ -1,5 +1,91 @@
 import { getDB } from './sqlite';
-import type { ChargeCalcMode, ChargePayer } from './commissionMath';
+import { calculateSaleBreakdown } from './commissionMath';
+import type { ChargeCalcMode, ChargeInput, ChargePayer, RateUnit } from './commissionMath';
+
+export type PartyRole = 'buyer' | 'farmer' | 'both';
+export type LotOwnership = 'own' | 'commission';
+export type StockAdjustmentType = 'shortage' | 'wastage' | 'adjustment';
+export type CommissionPaymentMethod = 'cash' | 'bank' | 'cheque' | 'mobile_wallet';
+export type PaymentDirection = 'received' | 'paid' | 'advance_peshgi';
+export type LedgerEntryType = 'opening' | 'sale' | 'settlement' | 'payment' | 'advance' | 'manual' | 'reversal';
+
+export interface CommissionParty {
+  id: string;
+  businessId: string;
+  accountNumber: string;
+  name: string;
+  phone: string;
+  village: string;
+  role: PartyRole;
+  /** Positive = to receive (lena), Negative = to pay (dena) */
+  openingBalancePaisa: number;
+  balancePaisa: number;
+  notes: string;
+  active: number;
+  lastUpdated: string;
+}
+
+export interface CommissionProduct {
+  id: string;
+  businessId: string;
+  name: string;
+  category: string;
+  defaultGradeId: string;
+  defaultGradeName: string;
+  ratePaisa: number;
+  rateUnit: RateUnit;
+  minStockGrams: number;
+  notes: string;
+  active: number;
+  lastUpdated: string;
+}
+
+export interface CommissionLot {
+  id: string;
+  businessId: string;
+  slipNumber: string;
+  lotDate: string;
+  supplierId: string;
+  supplierName: string;
+  productId: string;
+  productName: string;
+  gradeId: string;
+  gradeName: string;
+  ownership: LotOwnership;
+  grossGrams: number;
+  bagCount: number;
+  bardanaDeductionGrams: number;
+  kattDeductionGrams: number;
+  netGrams: number;
+  remainingGrams: number;
+  purchaseRatePaisa: number;
+  purchaseRateUnit: RateUnit;
+  vehicleNumber: string;
+  notes: string;
+  createdAt: string;
+  lastUpdated: string;
+}
+
+export interface CommissionStockAdjustment {
+  id: string;
+  businessId: string;
+  lotId: string;
+  adjustmentType: StockAdjustmentType;
+  gramsDelta: number;
+  reason: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ProductGradeStockSummary {
+  productId: string;
+  productName: string;
+  gradeName: string;
+  totalRemainingGrams: number;
+  minStockGrams: number;
+  lotCount: number;
+  isLowStock: boolean;
+}
 
 export interface CommissionSettings {
   businessId: string;
@@ -94,6 +180,169 @@ export async function initCommissionTables(): Promise<void> {
       active INTEGER NOT NULL DEFAULT 1,
       sortOrder INTEGER DEFAULT 0,
       lastUpdated TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_parties (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      accountNumber TEXT NOT NULL,
+      name TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      village TEXT DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'both',
+      openingBalancePaisa INTEGER NOT NULL DEFAULT 0,
+      balancePaisa INTEGER NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      lastUpdated TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_products (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT DEFAULT 'Grain',
+      defaultGradeId TEXT DEFAULT '',
+      defaultGradeName TEXT DEFAULT 'A',
+      ratePaisa INTEGER NOT NULL DEFAULT 0,
+      rateUnit TEXT NOT NULL DEFAULT 'maund',
+      minStockGrams INTEGER NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      lastUpdated TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_lots (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      slipNumber TEXT NOT NULL,
+      lotDate TEXT NOT NULL,
+      supplierId TEXT DEFAULT '',
+      supplierName TEXT DEFAULT '',
+      productId TEXT NOT NULL,
+      productName TEXT NOT NULL,
+      gradeId TEXT DEFAULT '',
+      gradeName TEXT NOT NULL,
+      ownership TEXT NOT NULL DEFAULT 'commission',
+      grossGrams INTEGER NOT NULL DEFAULT 0,
+      bagCount INTEGER DEFAULT 0,
+      bardanaDeductionGrams INTEGER NOT NULL DEFAULT 0,
+      kattDeductionGrams INTEGER NOT NULL DEFAULT 0,
+      netGrams INTEGER NOT NULL DEFAULT 0,
+      remainingGrams INTEGER NOT NULL DEFAULT 0,
+      purchaseRatePaisa INTEGER NOT NULL DEFAULT 0,
+      purchaseRateUnit TEXT NOT NULL DEFAULT 'maund',
+      vehicleNumber TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      createdAt TEXT,
+      lastUpdated TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_stock_adjustments (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      lotId TEXT NOT NULL,
+      adjustmentType TEXT NOT NULL,
+      gramsDelta INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      createdBy TEXT DEFAULT '',
+      createdAt TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_sales (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      slipNumber TEXT NOT NULL,
+      settlementSlipNumber TEXT DEFAULT '',
+      saleDate TEXT NOT NULL,
+      lotId TEXT NOT NULL,
+      lotSlipNumber TEXT NOT NULL,
+      ownership TEXT NOT NULL,
+      buyerId TEXT NOT NULL,
+      buyerName TEXT NOT NULL,
+      farmerId TEXT DEFAULT '',
+      farmerName TEXT DEFAULT '',
+      productId TEXT NOT NULL,
+      productName TEXT NOT NULL,
+      gradeName TEXT NOT NULL,
+      weightGrams INTEGER NOT NULL,
+      maundKgSnapshot INTEGER NOT NULL,
+      ratePaisa INTEGER NOT NULL,
+      rateUnit TEXT NOT NULL,
+      grossAmountPaisa INTEGER NOT NULL,
+      buyerChargesPaisa INTEGER NOT NULL DEFAULT 0,
+      farmerChargesPaisa INTEGER NOT NULL DEFAULT 0,
+      shopChargesPaisa INTEGER NOT NULL DEFAULT 0,
+      buyerTotalPaisa INTEGER NOT NULL,
+      farmerNetPaisa INTEGER NOT NULL DEFAULT 0,
+      commissionIncomePaisa INTEGER NOT NULL DEFAULT 0,
+      paidAmountPaisa INTEGER NOT NULL DEFAULT 0,
+      balancePaisa INTEGER NOT NULL DEFAULT 0,
+      paymentMethod TEXT NOT NULL DEFAULT 'cash',
+      notes TEXT DEFAULT '',
+      reversed INTEGER NOT NULL DEFAULT 0,
+      createdBy TEXT DEFAULT '',
+      createdAt TEXT,
+      lastUpdated TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_sale_charges (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      saleId TEXT NOT NULL,
+      chargeTypeId TEXT NOT NULL,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      nameUr TEXT DEFAULT '',
+      calcMode TEXT NOT NULL,
+      rate INTEGER NOT NULL,
+      payer TEXT NOT NULL,
+      amountPaisa INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_payments (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      slipNumber TEXT NOT NULL,
+      paymentDate TEXT NOT NULL,
+      partyId TEXT NOT NULL,
+      partyName TEXT NOT NULL,
+      direction TEXT NOT NULL,
+      amountPaisa INTEGER NOT NULL,
+      paymentMethod TEXT NOT NULL DEFAULT 'cash',
+      referenceNo TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      reversed INTEGER NOT NULL DEFAULT 0,
+      createdBy TEXT DEFAULT '',
+      createdAt TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_ledger_entries (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      partyId TEXT NOT NULL,
+      entryNumber TEXT NOT NULL,
+      entryDate TEXT NOT NULL,
+      entryType TEXT NOT NULL,
+      referenceId TEXT DEFAULT '',
+      slipNumber TEXT DEFAULT '',
+      description TEXT NOT NULL,
+      productName TEXT DEFAULT '',
+      gradeName TEXT DEFAULT '',
+      weightGrams INTEGER NOT NULL DEFAULT 0,
+      maundKgSnapshot INTEGER NOT NULL DEFAULT 40,
+      ratePaisa INTEGER NOT NULL DEFAULT 0,
+      rateUnit TEXT DEFAULT 'maund',
+      debitPaisa INTEGER NOT NULL DEFAULT 0,
+      creditPaisa INTEGER NOT NULL DEFAULT 0,
+      runningBalancePaisa INTEGER NOT NULL DEFAULT 0,
+      isReversal INTEGER NOT NULL DEFAULT 0,
+      reversedEntryId TEXT DEFAULT '',
+      reversalReason TEXT DEFAULT '',
+      reversedBy TEXT DEFAULT '',
+      reversedAt TEXT DEFAULT '',
+      createdBy TEXT DEFAULT '',
+      createdAt TEXT
     );
   `);
   tablesInitialized = true;
@@ -353,4 +602,1178 @@ export async function toggleChargeTypeActive(businessId: string, id: string, act
     'UPDATE commission_charge_types SET active = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
     [active ? 1 : 0, new Date().toISOString(), id, businessId]
   );
+}
+
+// ─── Parties CRUD (Buyers / Farmers / Both) ──────────────────────────────────
+
+export async function getParties(businessId: string, roleFilter?: PartyRole): Promise<CommissionParty[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  if (roleFilter === 'buyer') {
+    return db.getAllAsync<CommissionParty>(
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('buyer', 'both') ORDER BY name ASC`,
+      [businessId]
+    );
+  }
+  if (roleFilter === 'farmer') {
+    return db.getAllAsync<CommissionParty>(
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('farmer', 'both') ORDER BY name ASC`,
+      [businessId]
+    );
+  }
+  return db.getAllAsync<CommissionParty>(
+    `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 ORDER BY name ASC`,
+    [businessId]
+  );
+}
+
+export async function searchParties(businessId: string, query: string): Promise<CommissionParty[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const q = `%${query.trim()}%`;
+  return db.getAllAsync<CommissionParty>(
+    `SELECT * FROM commission_parties
+     WHERE businessId = ? AND active = 1
+       AND (name LIKE ? OR phone LIKE ? OR accountNumber LIKE ? OR village LIKE ?)
+     ORDER BY name ASC`,
+    [businessId, q, q, q, q]
+  );
+}
+
+export async function getPartyById(businessId: string, partyId: string): Promise<CommissionParty | null> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return (
+    (await db.getFirstAsync<CommissionParty>(
+      'SELECT * FROM commission_parties WHERE id = ? AND businessId = ?',
+      [partyId, businessId]
+    )) ?? null
+  );
+}
+
+export async function upsertParty(
+  businessId: string,
+  party: {
+    id?: string;
+    accountNumber?: string;
+    name: string;
+    phone?: string;
+    village?: string;
+    role: PartyRole;
+    openingBalancePaisa?: number;
+    notes?: string;
+  }
+): Promise<CommissionParty> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const isNew = !party.id;
+  const id = party.id || uid('pty');
+
+  if (isNew) {
+    const countRow = await db.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) as count FROM commission_parties WHERE businessId = ?',
+      [businessId]
+    );
+    const nextNum = (countRow?.count ?? 0) + 1;
+    const accountNumber = (party.accountNumber || `AC-${String(nextNum).padStart(4, '0')}`).trim();
+    const opening = Math.round(party.openingBalancePaisa ?? 0);
+
+    await db.runAsync(
+      `INSERT INTO commission_parties (
+        id, businessId, accountNumber, name, phone, village, role,
+        openingBalancePaisa, balancePaisa, notes, active, lastUpdated
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [
+        id,
+        businessId,
+        accountNumber,
+        party.name.trim(),
+        (party.phone ?? '').trim(),
+        (party.village ?? '').trim(),
+        party.role,
+        opening,
+        0,
+        (party.notes ?? '').trim(),
+        now,
+      ]
+    );
+
+    if (opening !== 0) {
+      await postLedgerEntry(businessId, {
+        partyId: id,
+        entryDate: now.split('T')[0],
+        entryType: 'opening',
+        description: 'Opening Balance',
+        debitPaisa: opening > 0 ? opening : 0,
+        creditPaisa: opening < 0 ? Math.abs(opening) : 0,
+        createdBy: 'system',
+      });
+    }
+
+    return {
+      id,
+      businessId,
+      accountNumber,
+      name: party.name.trim(),
+      phone: (party.phone ?? '').trim(),
+      village: (party.village ?? '').trim(),
+      role: party.role,
+      openingBalancePaisa: opening,
+      balancePaisa: opening,
+      notes: (party.notes ?? '').trim(),
+      active: 1,
+      lastUpdated: now,
+    };
+  }
+
+  const existing = await getPartyById(businessId, id);
+  if (!existing) throw new Error('Party not found');
+
+  await db.runAsync(
+    `UPDATE commission_parties SET
+      name = ?, phone = ?, village = ?, role = ?, notes = ?, lastUpdated = ?
+     WHERE id = ? AND businessId = ?`,
+    [
+      party.name.trim(),
+      (party.phone ?? '').trim(),
+      (party.village ?? '').trim(),
+      party.role,
+      (party.notes ?? '').trim(),
+      now,
+      id,
+      businessId,
+    ]
+  );
+
+  return {
+    ...existing,
+    name: party.name.trim(),
+    phone: (party.phone ?? '').trim(),
+    village: (party.village ?? '').trim(),
+    role: party.role,
+    notes: (party.notes ?? '').trim(),
+    lastUpdated: now,
+  };
+}
+
+// ─── Products CRUD (Weight-tracked) ──────────────────────────────────────────
+
+export async function getCommissionProducts(businessId: string, activeOnly = true): Promise<CommissionProduct[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const sql = activeOnly
+    ? 'SELECT * FROM commission_products WHERE businessId = ? AND active = 1 ORDER BY name ASC'
+    : 'SELECT * FROM commission_products WHERE businessId = ? ORDER BY name ASC';
+  return db.getAllAsync<CommissionProduct>(sql, [businessId]);
+}
+
+export async function upsertCommissionProduct(
+  businessId: string,
+  product: {
+    id?: string;
+    name: string;
+    category?: string;
+    defaultGradeId?: string;
+    defaultGradeName?: string;
+    ratePaisa: number;
+    rateUnit: RateUnit;
+    minStockGrams?: number;
+    notes?: string;
+    active?: number;
+  }
+): Promise<CommissionProduct> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const now = new Date().toISOString();
+  const id = product.id || uid('cprd');
+  const category = (product.category || 'Grain').trim();
+  const defaultGradeId = product.defaultGradeId || '';
+  const defaultGradeName = (product.defaultGradeName || 'A').trim();
+  const ratePaisa = Math.max(0, Math.round(product.ratePaisa));
+  const minStockGrams = Math.max(0, Math.round(product.minStockGrams ?? 0));
+  const active = product.active ?? 1;
+
+  await db.runAsync(
+    `INSERT INTO commission_products (
+      id, businessId, name, category, defaultGradeId, defaultGradeName,
+      ratePaisa, rateUnit, minStockGrams, notes, active, lastUpdated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      category = excluded.category,
+      defaultGradeId = excluded.defaultGradeId,
+      defaultGradeName = excluded.defaultGradeName,
+      ratePaisa = excluded.ratePaisa,
+      rateUnit = excluded.rateUnit,
+      minStockGrams = excluded.minStockGrams,
+      notes = excluded.notes,
+      active = excluded.active,
+      lastUpdated = excluded.lastUpdated`,
+    [
+      id,
+      businessId,
+      product.name.trim(),
+      category,
+      defaultGradeId,
+      defaultGradeName,
+      ratePaisa,
+      product.rateUnit,
+      minStockGrams,
+      (product.notes ?? '').trim(),
+      active,
+      now,
+    ]
+  );
+
+  return {
+    id,
+    businessId,
+    name: product.name.trim(),
+    category,
+    defaultGradeId,
+    defaultGradeName,
+    ratePaisa,
+    rateUnit: product.rateUnit,
+    minStockGrams,
+    notes: (product.notes ?? '').trim(),
+    active,
+    lastUpdated: now,
+  };
+}
+
+// ─── Stock Lots (Stock-In) & Adjustments ─────────────────────────────────────
+
+export async function getLots(
+  businessId: string,
+  filters?: { productId?: string; gradeName?: string; ownership?: LotOwnership; inStockOnly?: boolean }
+): Promise<CommissionLot[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const clauses = ['businessId = ?'];
+  const args: any[] = [businessId];
+
+  if (filters?.productId) {
+    clauses.push('productId = ?');
+    args.push(filters.productId);
+  }
+  if (filters?.gradeName) {
+    clauses.push('gradeName = ?');
+    args.push(filters.gradeName);
+  }
+  if (filters?.ownership) {
+    clauses.push('ownership = ?');
+    args.push(filters.ownership);
+  }
+  if (filters?.inStockOnly) {
+    clauses.push('remainingGrams > 0');
+  }
+
+  return db.getAllAsync<CommissionLot>(
+    `SELECT * FROM commission_lots WHERE ${clauses.join(' AND ')} ORDER BY lotDate DESC, createdAt DESC`,
+    args
+  );
+}
+
+export async function createLot(
+  businessId: string,
+  input: {
+    lotDate: string;
+    supplierId?: string;
+    supplierName?: string;
+    productId: string;
+    productName: string;
+    gradeId?: string;
+    gradeName: string;
+    ownership: LotOwnership;
+    grossGrams: number;
+    bagCount?: number;
+    bardanaDeductionGrams?: number;
+    kattDeductionGrams?: number;
+    purchaseRatePaisa?: number;
+    purchaseRateUnit?: RateUnit;
+    vehicleNumber?: string;
+    notes?: string;
+  }
+): Promise<CommissionLot> {
+  const settings = await getCommissionSettings(businessId);
+  const db = await getDB();
+  const now = new Date().toISOString();
+
+  const grossGrams = Math.max(0, Math.round(input.grossGrams));
+  const bardanaDeductionGrams = Math.max(0, Math.round(input.bardanaDeductionGrams ?? 0));
+  const kattDeductionGrams = Math.max(0, Math.round(input.kattDeductionGrams ?? 0));
+  const netGrams = grossGrams - bardanaDeductionGrams - kattDeductionGrams;
+
+  if (grossGrams <= 0) {
+    throw new Error('Gross weight must be greater than 0.');
+  }
+  if (netGrams <= 0) {
+    throw new Error('Net weight after deductions must be greater than 0.');
+  }
+
+  const slipSeq = settings.nextStockInNumber;
+  const slipNumber = `${settings.stockInPrefix}${String(slipSeq).padStart(4, '0')}`;
+  const id = uid('lot');
+
+  await db.runAsync(
+    `INSERT INTO commission_lots (
+      id, businessId, slipNumber, lotDate, supplierId, supplierName,
+      productId, productName, gradeId, gradeName, ownership,
+      grossGrams, bagCount, bardanaDeductionGrams, kattDeductionGrams,
+      netGrams, remainingGrams, purchaseRatePaisa, purchaseRateUnit,
+      vehicleNumber, notes, createdAt, lastUpdated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      businessId,
+      slipNumber,
+      input.lotDate,
+      input.supplierId ?? '',
+      (input.supplierName ?? '').trim(),
+      input.productId,
+      input.productName,
+      input.gradeId ?? '',
+      input.gradeName,
+      input.ownership,
+      grossGrams,
+      Math.max(0, Math.round(input.bagCount ?? 0)),
+      bardanaDeductionGrams,
+      kattDeductionGrams,
+      netGrams,
+      netGrams,
+      Math.max(0, Math.round(input.purchaseRatePaisa ?? 0)),
+      input.purchaseRateUnit ?? 'maund',
+      (input.vehicleNumber ?? '').trim(),
+      (input.notes ?? '').trim(),
+      now,
+      now,
+    ]
+  );
+
+  await db.runAsync(
+    'UPDATE commission_settings SET nextStockInNumber = ?, lastUpdated = ? WHERE businessId = ?',
+    [slipSeq + 1, now, businessId]
+  );
+
+  return {
+    id,
+    businessId,
+    slipNumber,
+    lotDate: input.lotDate,
+    supplierId: input.supplierId ?? '',
+    supplierName: (input.supplierName ?? '').trim(),
+    productId: input.productId,
+    productName: input.productName,
+    gradeId: input.gradeId ?? '',
+    gradeName: input.gradeName,
+    ownership: input.ownership,
+    grossGrams,
+    bagCount: Math.max(0, Math.round(input.bagCount ?? 0)),
+    bardanaDeductionGrams,
+    kattDeductionGrams,
+    netGrams,
+    remainingGrams: netGrams,
+    purchaseRatePaisa: Math.max(0, Math.round(input.purchaseRatePaisa ?? 0)),
+    purchaseRateUnit: input.purchaseRateUnit ?? 'maund',
+    vehicleNumber: (input.vehicleNumber ?? '').trim(),
+    notes: (input.notes ?? '').trim(),
+    createdAt: now,
+    lastUpdated: now,
+  };
+}
+
+export async function recordLotAdjustment(
+  businessId: string,
+  input: {
+    lotId: string;
+    adjustmentType: StockAdjustmentType;
+    gramsDelta: number;
+    reason: string;
+    createdBy?: string;
+  }
+): Promise<CommissionLot> {
+  await ensureCommissionDefaults(businessId);
+  if (!input.reason.trim()) {
+    throw new Error('Adjustment reason is required.');
+  }
+  const db = await getDB();
+  const lot = await db.getFirstAsync<CommissionLot>(
+    'SELECT * FROM commission_lots WHERE id = ? AND businessId = ?',
+    [input.lotId, businessId]
+  );
+  if (!lot) throw new Error('Stock lot not found.');
+
+  const delta = Math.round(input.gramsDelta);
+  const nextRemaining = lot.remainingGrams + delta;
+  if (nextRemaining < 0) {
+    throw new Error('Adjustment cannot reduce remaining stock below 0.');
+  }
+
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO commission_stock_adjustments (id, businessId, lotId, adjustmentType, gramsDelta, reason, createdBy, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [uid('adj'), businessId, input.lotId, input.adjustmentType, delta, input.reason.trim(), input.createdBy ?? '', now]
+  );
+
+  await db.runAsync(
+    'UPDATE commission_lots SET remainingGrams = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+    [nextRemaining, now, input.lotId, businessId]
+  );
+
+  return { ...lot, remainingGrams: nextRemaining, lastUpdated: now };
+}
+
+export async function getLotAdjustments(businessId: string, lotId: string): Promise<CommissionStockAdjustment[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return db.getAllAsync<CommissionStockAdjustment>(
+    'SELECT * FROM commission_stock_adjustments WHERE businessId = ? AND lotId = ? ORDER BY createdAt DESC',
+    [businessId, lotId]
+  );
+}
+
+export async function getStockSummaryByProductGrade(businessId: string): Promise<ProductGradeStockSummary[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const products = await getCommissionProducts(businessId, true);
+  const lots = await getLots(businessId, { inStockOnly: true });
+
+  const minMap = new Map<string, number>();
+  for (const p of products) {
+    minMap.set(p.id, p.minStockGrams);
+  }
+
+  const grouped = new Map<string, ProductGradeStockSummary>();
+  for (const lot of lots) {
+    const key = `${lot.productId}::${lot.gradeName}`;
+    const existing = grouped.get(key);
+    const minStockGrams = minMap.get(lot.productId) ?? 0;
+    if (existing) {
+      existing.totalRemainingGrams += lot.remainingGrams;
+      existing.lotCount += 1;
+      existing.isLowStock = minStockGrams > 0 && existing.totalRemainingGrams <= minStockGrams;
+    } else {
+      grouped.set(key, {
+        productId: lot.productId,
+        productName: lot.productName,
+        gradeName: lot.gradeName,
+        totalRemainingGrams: lot.remainingGrams,
+        minStockGrams,
+        lotCount: 1,
+        isLowStock: minStockGrams > 0 && lot.remainingGrams <= minStockGrams,
+      });
+    }
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => a.productName.localeCompare(b.productName));
+}
+
+// ─── Phase 3 & 4 Interfaces ──────────────────────────────────────────────────
+
+export interface CommissionSale {
+  id: string;
+  businessId: string;
+  slipNumber: string;
+  settlementSlipNumber: string;
+  saleDate: string;
+  lotId: string;
+  lotSlipNumber: string;
+  ownership: LotOwnership;
+  buyerId: string;
+  buyerName: string;
+  farmerId: string;
+  farmerName: string;
+  productId: string;
+  productName: string;
+  gradeName: string;
+  weightGrams: number;
+  maundKgSnapshot: number;
+  ratePaisa: number;
+  rateUnit: RateUnit;
+  grossAmountPaisa: number;
+  buyerChargesPaisa: number;
+  farmerChargesPaisa: number;
+  shopChargesPaisa: number;
+  buyerTotalPaisa: number;
+  farmerNetPaisa: number;
+  commissionIncomePaisa: number;
+  paidAmountPaisa: number;
+  balancePaisa: number;
+  paymentMethod: CommissionPaymentMethod;
+  notes: string;
+  reversed: number;
+  createdBy: string;
+  createdAt: string;
+  lastUpdated: string;
+}
+
+export interface CommissionSaleCharge {
+  id: string;
+  businessId: string;
+  saleId: string;
+  chargeTypeId: string;
+  code: string;
+  name: string;
+  nameUr: string;
+  calcMode: ChargeCalcMode;
+  rate: number;
+  payer: ChargePayer;
+  amountPaisa: number;
+}
+
+export interface CommissionPayment {
+  id: string;
+  businessId: string;
+  slipNumber: string;
+  paymentDate: string;
+  partyId: string;
+  partyName: string;
+  direction: PaymentDirection;
+  amountPaisa: number;
+  paymentMethod: CommissionPaymentMethod;
+  referenceNo: string;
+  notes: string;
+  reversed: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CommissionLedgerEntry {
+  id: string;
+  businessId: string;
+  partyId: string;
+  entryNumber: string;
+  entryDate: string;
+  entryType: LedgerEntryType;
+  referenceId: string;
+  slipNumber: string;
+  description: string;
+  productName: string;
+  gradeName: string;
+  weightGrams: number;
+  maundKgSnapshot: number;
+  ratePaisa: number;
+  rateUnit: RateUnit;
+  debitPaisa: number;
+  creditPaisa: number;
+  runningBalancePaisa: number;
+  isReversal: number;
+  reversedEntryId: string;
+  reversalReason: string;
+  reversedBy: string;
+  reversedAt: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+// ─── Khata Ledger Posting (Immutable) ────────────────────────────────────────
+
+async function postLedgerEntry(
+  businessId: string,
+  input: {
+    partyId: string;
+    entryDate: string;
+    entryType: LedgerEntryType;
+    referenceId?: string;
+    slipNumber?: string;
+    description: string;
+    productName?: string;
+    gradeName?: string;
+    weightGrams?: number;
+    maundKgSnapshot?: number;
+    ratePaisa?: number;
+    rateUnit?: RateUnit;
+    debitPaisa: number;
+    creditPaisa: number;
+    isReversal?: number;
+    reversedEntryId?: string;
+    reversalReason?: string;
+    createdBy?: string;
+  }
+): Promise<CommissionLedgerEntry> {
+  const db = await getDB();
+  const party = await db.getFirstAsync<CommissionParty>(
+    'SELECT * FROM commission_parties WHERE id = ? AND businessId = ?',
+    [input.partyId, businessId]
+  );
+  if (!party) throw new Error('Party not found for ledger posting.');
+
+  const countRow = await db.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) as count FROM commission_ledger_entries WHERE businessId = ?',
+    [businessId]
+  );
+  const entryNumber = `KH-${String((countRow?.count ?? 0) + 1).padStart(5, '0')}`;
+
+  const debitPaisa = Math.max(0, Math.round(input.debitPaisa));
+  const creditPaisa = Math.max(0, Math.round(input.creditPaisa));
+  const nextBalance = party.balancePaisa + debitPaisa - creditPaisa;
+  const now = new Date().toISOString();
+  const id = uid('led');
+
+  await db.runAsync(
+    `INSERT INTO commission_ledger_entries (
+      id, businessId, partyId, entryNumber, entryDate, entryType, referenceId, slipNumber,
+      description, productName, gradeName, weightGrams, maundKgSnapshot, ratePaisa, rateUnit,
+      debitPaisa, creditPaisa, runningBalancePaisa, isReversal, reversedEntryId, reversalReason,
+      reversedBy, reversedAt, createdBy, createdAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?)`,
+    [
+      id,
+      businessId,
+      input.partyId,
+      entryNumber,
+      input.entryDate,
+      input.entryType,
+      input.referenceId ?? '',
+      input.slipNumber ?? '',
+      input.description,
+      input.productName ?? '',
+      input.gradeName ?? '',
+      Math.round(input.weightGrams ?? 0),
+      Math.round(input.maundKgSnapshot ?? 40),
+      Math.round(input.ratePaisa ?? 0),
+      input.rateUnit ?? 'maund',
+      debitPaisa,
+      creditPaisa,
+      nextBalance,
+      input.isReversal ?? 0,
+      input.reversedEntryId ?? '',
+      input.reversalReason ?? '',
+      input.createdBy ?? '',
+      now,
+    ]
+  );
+
+  await db.runAsync(
+    'UPDATE commission_parties SET balancePaisa = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+    [nextBalance, now, input.partyId, businessId]
+  );
+
+  return {
+    id,
+    businessId,
+    partyId: input.partyId,
+    entryNumber,
+    entryDate: input.entryDate,
+    entryType: input.entryType,
+    referenceId: input.referenceId ?? '',
+    slipNumber: input.slipNumber ?? '',
+    description: input.description,
+    productName: input.productName ?? '',
+    gradeName: input.gradeName ?? '',
+    weightGrams: Math.round(input.weightGrams ?? 0),
+    maundKgSnapshot: Math.round(input.maundKgSnapshot ?? 40),
+    ratePaisa: Math.round(input.ratePaisa ?? 0),
+    rateUnit: input.rateUnit ?? 'maund',
+    debitPaisa,
+    creditPaisa,
+    runningBalancePaisa: nextBalance,
+    isReversal: input.isReversal ?? 0,
+    reversedEntryId: input.reversedEntryId ?? '',
+    reversalReason: input.reversalReason ?? '',
+    reversedBy: '',
+    reversedAt: '',
+    createdBy: input.createdBy ?? '',
+    createdAt: now,
+  };
+}
+
+// ─── Sales CRUD ──────────────────────────────────────────────────────────────
+
+export async function createSale(
+  businessId: string,
+  input: {
+    saleDate: string;
+    lotId: string;
+    buyerId: string;
+    weightGrams: number;
+    ratePaisa: number;
+    rateUnit: RateUnit;
+    charges: ChargeInput[];
+    paidAmountPaisa: number;
+    paymentMethod: CommissionPaymentMethod;
+    notes?: string;
+    createdBy?: string;
+  }
+): Promise<{ sale: CommissionSale; charges: CommissionSaleCharge[] }> {
+  const settings = await getCommissionSettings(businessId);
+  const db = await getDB();
+
+  const lot = await db.getFirstAsync<CommissionLot>(
+    'SELECT * FROM commission_lots WHERE id = ? AND businessId = ?',
+    [input.lotId, businessId]
+  );
+  if (!lot) throw new Error('Selected stock lot not found.');
+
+  const weightGrams = Math.round(input.weightGrams);
+  if (weightGrams <= 0) throw new Error('Sale weight must be greater than 0.');
+  if (weightGrams > lot.remainingGrams) {
+    throw new Error('Cannot sell more than available lot weight.');
+  }
+
+  const buyer = await getPartyById(businessId, input.buyerId);
+  if (!buyer) throw new Error('Selected buyer not found.');
+
+  const breakdown = calculateSaleBreakdown({
+    weightGrams,
+    ratePaisa: Math.round(input.ratePaisa),
+    rateUnit: input.rateUnit,
+    maundKg: settings.maundKg,
+    charges: input.charges,
+  });
+
+  const paidAmountPaisa = Math.max(0, Math.round(input.paidAmountPaisa));
+  const balancePaisa = breakdown.buyerTotalPaisa - paidAmountPaisa;
+  const isConsignment = lot.ownership === 'commission';
+  const farmerNetPaisa = isConsignment ? breakdown.farmerNetPaisa : 0;
+  const commissionIncomePaisa = breakdown.charges
+    .filter((c) => c.code === 'commission')
+    .reduce((sum, c) => sum + c.amountPaisa, 0);
+
+  const saleSeq = settings.nextSaleNumber;
+  const slipNumber = `${settings.salePrefix}${String(saleSeq).padStart(4, '0')}`;
+  const settlementSeq = settings.nextSettlementNumber;
+  const settlementSlipNumber = isConsignment
+    ? `${settings.settlementPrefix}${String(settlementSeq).padStart(4, '0')}`
+    : '';
+
+  const now = new Date().toISOString();
+  const saleId = uid('sal');
+
+  // 1. Deduct stock from lot
+  await db.runAsync(
+    'UPDATE commission_lots SET remainingGrams = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+    [lot.remainingGrams - weightGrams, now, lot.id, businessId]
+  );
+
+  // 2. Save sale
+  await db.runAsync(
+    `INSERT INTO commission_sales (
+      id, businessId, slipNumber, settlementSlipNumber, saleDate, lotId, lotSlipNumber, ownership,
+      buyerId, buyerName, farmerId, farmerName, productId, productName, gradeName,
+      weightGrams, maundKgSnapshot, ratePaisa, rateUnit, grossAmountPaisa,
+      buyerChargesPaisa, farmerChargesPaisa, shopChargesPaisa, buyerTotalPaisa, farmerNetPaisa,
+      commissionIncomePaisa, paidAmountPaisa, balancePaisa, paymentMethod, notes,
+      reversed, createdBy, createdAt, lastUpdated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    [
+      saleId,
+      businessId,
+      slipNumber,
+      settlementSlipNumber,
+      input.saleDate,
+      lot.id,
+      lot.slipNumber,
+      lot.ownership,
+      buyer.id,
+      buyer.name,
+      lot.supplierId,
+      lot.supplierName,
+      lot.productId,
+      lot.productName,
+      lot.gradeName,
+      weightGrams,
+      settings.maundKg,
+      Math.round(input.ratePaisa),
+      input.rateUnit,
+      breakdown.grossAmountPaisa,
+      breakdown.buyerChargesPaisa,
+      breakdown.farmerChargesPaisa,
+      breakdown.shopChargesPaisa,
+      breakdown.buyerTotalPaisa,
+      farmerNetPaisa,
+      commissionIncomePaisa,
+      paidAmountPaisa,
+      balancePaisa,
+      input.paymentMethod,
+      (input.notes ?? '').trim(),
+      input.createdBy ?? '',
+      now,
+      now,
+    ]
+  );
+
+  // 3. Save charge lines
+  const savedCharges: CommissionSaleCharge[] = [];
+  for (const ch of breakdown.charges) {
+    const chId = uid('sch');
+    await db.runAsync(
+      `INSERT INTO commission_sale_charges (
+        id, businessId, saleId, chargeTypeId, code, name, nameUr, calcMode, rate, payer, amountPaisa
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        chId,
+        businessId,
+        saleId,
+        ch.id,
+        ch.code,
+        ch.name,
+        ch.nameUr ?? '',
+        ch.calcMode,
+        ch.rate,
+        ch.payer,
+        ch.amountPaisa,
+      ]
+    );
+    savedCharges.push({
+      id: chId,
+      businessId,
+      saleId,
+      chargeTypeId: ch.id,
+      code: ch.code,
+      name: ch.name,
+      nameUr: ch.nameUr ?? '',
+      calcMode: ch.calcMode,
+      rate: ch.rate,
+      payer: ch.payer,
+      amountPaisa: ch.amountPaisa,
+    });
+  }
+
+  // 4. Auto-post to Buyer Khata
+  await postLedgerEntry(businessId, {
+    partyId: buyer.id,
+    entryDate: input.saleDate,
+    entryType: 'sale',
+    referenceId: saleId,
+    slipNumber,
+    description: `Sale ${slipNumber} — ${lot.productName} (${lot.gradeName})`,
+    productName: lot.productName,
+    gradeName: lot.gradeName,
+    weightGrams,
+    maundKgSnapshot: settings.maundKg,
+    ratePaisa: Math.round(input.ratePaisa),
+    rateUnit: input.rateUnit,
+    debitPaisa: breakdown.buyerTotalPaisa,
+    creditPaisa: 0,
+    createdBy: input.createdBy,
+  });
+
+  if (paidAmountPaisa > 0) {
+    await postLedgerEntry(businessId, {
+      partyId: buyer.id,
+      entryDate: input.saleDate,
+      entryType: 'payment',
+      referenceId: saleId,
+      slipNumber,
+      description: `Payment received on ${slipNumber} (${input.paymentMethod})`,
+      productName: lot.productName,
+      gradeName: lot.gradeName,
+      debitPaisa: 0,
+      creditPaisa: paidAmountPaisa,
+      createdBy: input.createdBy,
+    });
+  }
+
+  // 5. Auto-post to Farmer Khata (if consignment)
+  if (isConsignment && lot.supplierId) {
+    await postLedgerEntry(businessId, {
+      partyId: lot.supplierId,
+      entryDate: input.saleDate,
+      entryType: 'settlement',
+      referenceId: saleId,
+      slipNumber: settlementSlipNumber,
+      description: `Lot ${lot.slipNumber} sale (${settlementSlipNumber}) — Net after charges`,
+      productName: lot.productName,
+      gradeName: lot.gradeName,
+      weightGrams,
+      maundKgSnapshot: settings.maundKg,
+      ratePaisa: Math.round(input.ratePaisa),
+      rateUnit: input.rateUnit,
+      debitPaisa: 0,
+      creditPaisa: farmerNetPaisa,
+      createdBy: input.createdBy,
+    });
+  }
+
+  // 6. Increment slip sequence numbers
+  await db.runAsync(
+    `UPDATE commission_settings SET
+      nextSaleNumber = ?,
+      nextSettlementNumber = ?,
+      lastUpdated = ?
+     WHERE businessId = ?`,
+    [saleSeq + 1, isConsignment ? settlementSeq + 1 : settlementSeq, now, businessId]
+  );
+
+  const sale: CommissionSale = {
+    id: saleId,
+    businessId,
+    slipNumber,
+    settlementSlipNumber,
+    saleDate: input.saleDate,
+    lotId: lot.id,
+    lotSlipNumber: lot.slipNumber,
+    ownership: lot.ownership,
+    buyerId: buyer.id,
+    buyerName: buyer.name,
+    farmerId: lot.supplierId,
+    farmerName: lot.supplierName,
+    productId: lot.productId,
+    productName: lot.productName,
+    gradeName: lot.gradeName,
+    weightGrams,
+    maundKgSnapshot: settings.maundKg,
+    ratePaisa: Math.round(input.ratePaisa),
+    rateUnit: input.rateUnit,
+    grossAmountPaisa: breakdown.grossAmountPaisa,
+    buyerChargesPaisa: breakdown.buyerChargesPaisa,
+    farmerChargesPaisa: breakdown.farmerChargesPaisa,
+    shopChargesPaisa: breakdown.shopChargesPaisa,
+    buyerTotalPaisa: breakdown.buyerTotalPaisa,
+    farmerNetPaisa,
+    commissionIncomePaisa,
+    paidAmountPaisa,
+    balancePaisa,
+    paymentMethod: input.paymentMethod,
+    notes: (input.notes ?? '').trim(),
+    reversed: 0,
+    createdBy: input.createdBy ?? '',
+    createdAt: now,
+    lastUpdated: now,
+  };
+
+  return { sale, charges: savedCharges };
+}
+
+export async function getSales(businessId: string, limit = 100): Promise<CommissionSale[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return db.getAllAsync<CommissionSale>(
+    'SELECT * FROM commission_sales WHERE businessId = ? ORDER BY saleDate DESC, createdAt DESC LIMIT ?',
+    [businessId, limit]
+  );
+}
+
+export async function getSaleCharges(businessId: string, saleId: string): Promise<CommissionSaleCharge[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return db.getAllAsync<CommissionSaleCharge>(
+    'SELECT * FROM commission_sale_charges WHERE businessId = ? AND saleId = ?',
+    [businessId, saleId]
+  );
+}
+
+// ─── Payments & Advances (Peshgi) ────────────────────────────────────────────
+
+export async function recordPayment(
+  businessId: string,
+  input: {
+    paymentDate: string;
+    partyId: string;
+    direction: PaymentDirection;
+    amountPaisa: number;
+    paymentMethod: CommissionPaymentMethod;
+    referenceNo?: string;
+    notes?: string;
+    createdBy?: string;
+  }
+): Promise<CommissionPayment> {
+  const settings = await getCommissionSettings(businessId);
+  const party = await getPartyById(businessId, input.partyId);
+  if (!party) throw new Error('Party not found.');
+
+  const amountPaisa = Math.round(input.amountPaisa);
+  if (amountPaisa <= 0) throw new Error('Payment amount must be greater than 0.');
+
+  const db = await getDB();
+  const seq = settings.nextPaymentNumber;
+  const slipNumber = `${settings.paymentPrefix}${String(seq).padStart(4, '0')}`;
+  const id = uid('pmt');
+  const now = new Date().toISOString();
+
+  await db.runAsync(
+    `INSERT INTO commission_payments (
+      id, businessId, slipNumber, paymentDate, partyId, partyName, direction,
+      amountPaisa, paymentMethod, referenceNo, notes, reversed, createdBy, createdAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+    [
+      id,
+      businessId,
+      slipNumber,
+      input.paymentDate,
+      party.id,
+      party.name,
+      input.direction,
+      amountPaisa,
+      input.paymentMethod,
+      (input.referenceNo ?? '').trim(),
+      (input.notes ?? '').trim(),
+      input.createdBy ?? '',
+      now,
+    ]
+  );
+
+  // Received from party => Credit (reduces lena)
+  // Paid / Advance (Peshgi) to party => Debit (reduces dena / increases lena)
+  const isReceived = input.direction === 'received';
+  const entryType: LedgerEntryType = input.direction === 'advance_peshgi' ? 'advance' : 'payment';
+  const descPrefix =
+    input.direction === 'received'
+      ? `Payment received (${input.paymentMethod})`
+      : input.direction === 'advance_peshgi'
+        ? `Advance / Peshgi paid (${input.paymentMethod})`
+        : `Payment paid (${input.paymentMethod})`;
+
+  await postLedgerEntry(businessId, {
+    partyId: party.id,
+    entryDate: input.paymentDate,
+    entryType,
+    referenceId: id,
+    slipNumber,
+    description: `${descPrefix}${input.notes ? ` — ${input.notes.trim()}` : ''}`,
+    debitPaisa: isReceived ? 0 : amountPaisa,
+    creditPaisa: isReceived ? amountPaisa : 0,
+    createdBy: input.createdBy,
+  });
+
+  await db.runAsync(
+    'UPDATE commission_settings SET nextPaymentNumber = ?, lastUpdated = ? WHERE businessId = ?',
+    [seq + 1, now, businessId]
+  );
+
+  return {
+    id,
+    businessId,
+    slipNumber,
+    paymentDate: input.paymentDate,
+    partyId: party.id,
+    partyName: party.name,
+    direction: input.direction,
+    amountPaisa,
+    paymentMethod: input.paymentMethod,
+    referenceNo: (input.referenceNo ?? '').trim(),
+    notes: (input.notes ?? '').trim(),
+    reversed: 0,
+    createdBy: input.createdBy ?? '',
+    createdAt: now,
+  };
+}
+
+export async function getPayments(businessId: string, limit = 100): Promise<CommissionPayment[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return db.getAllAsync<CommissionPayment>(
+    'SELECT * FROM commission_payments WHERE businessId = ? ORDER BY paymentDate DESC, createdAt DESC LIMIT ?',
+    [businessId, limit]
+  );
+}
+
+// ─── Khata Ledger Queries, Manual Entries & Reversals ────────────────────────
+
+export async function getLedgerEntries(
+  businessId: string,
+  filters?: {
+    partyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    productName?: string;
+    gradeName?: string;
+    entryType?: LedgerEntryType;
+  }
+): Promise<CommissionLedgerEntry[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const clauses = ['businessId = ?'];
+  const args: any[] = [businessId];
+
+  if (filters?.partyId) {
+    clauses.push('partyId = ?');
+    args.push(filters.partyId);
+  }
+  if (filters?.fromDate) {
+    clauses.push('entryDate >= ?');
+    args.push(filters.fromDate);
+  }
+  if (filters?.toDate) {
+    clauses.push('entryDate <= ?');
+    args.push(filters.toDate);
+  }
+  if (filters?.productName) {
+    clauses.push('productName = ?');
+    args.push(filters.productName);
+  }
+  if (filters?.gradeName) {
+    clauses.push('gradeName = ?');
+    args.push(filters.gradeName);
+  }
+  if (filters?.entryType) {
+    clauses.push('entryType = ?');
+    args.push(filters.entryType);
+  }
+
+  return db.getAllAsync<CommissionLedgerEntry>(
+    `SELECT * FROM commission_ledger_entries WHERE ${clauses.join(' AND ')} ORDER BY entryDate ASC, createdAt ASC`,
+    args
+  );
+}
+
+export async function addManualLedgerEntry(
+  businessId: string,
+  input: {
+    partyId: string;
+    entryDate: string;
+    type: 'debit' | 'credit';
+    amountPaisa: number;
+    description: string;
+    createdBy?: string;
+  }
+): Promise<CommissionLedgerEntry> {
+  if (!input.description.trim()) throw new Error('Description is required.');
+  const amt = Math.round(input.amountPaisa);
+  if (amt <= 0) throw new Error('Amount must be greater than 0.');
+
+  return postLedgerEntry(businessId, {
+    partyId: input.partyId,
+    entryDate: input.entryDate,
+    entryType: 'manual',
+    description: input.description.trim(),
+    debitPaisa: input.type === 'debit' ? amt : 0,
+    creditPaisa: input.type === 'credit' ? amt : 0,
+    createdBy: input.createdBy,
+  });
+}
+
+export async function reverseLedgerEntry(
+  businessId: string,
+  input: { entryId: string; reason: string; reversedBy: string }
+): Promise<CommissionLedgerEntry> {
+  await ensureCommissionDefaults(businessId);
+  if (!input.reason.trim()) throw new Error('Reversal reason is required.');
+
+  const db = await getDB();
+  const original = await db.getFirstAsync<CommissionLedgerEntry>(
+    'SELECT * FROM commission_ledger_entries WHERE id = ? AND businessId = ?',
+    [input.entryId, businessId]
+  );
+  if (!original) throw new Error('Ledger entry not found.');
+  if (original.isReversal === 1) throw new Error('Cannot reverse a reversal entry.');
+  if (original.reversedAt) throw new Error('Entry has already been reversed.');
+
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `UPDATE commission_ledger_entries
+     SET reversedBy = ?, reversedAt = ?, reversalReason = ?
+     WHERE id = ? AND businessId = ?`,
+    [input.reversedBy, now, input.reason.trim(), original.id, businessId]
+  );
+
+  return postLedgerEntry(businessId, {
+    partyId: original.partyId,
+    entryDate: now.split('T')[0],
+    entryType: 'reversal',
+    referenceId: original.id,
+    slipNumber: original.slipNumber,
+    description: `REVERSAL of ${original.entryNumber}: ${input.reason.trim()}`,
+    productName: original.productName,
+    gradeName: original.gradeName,
+    debitPaisa: original.creditPaisa,
+    creditPaisa: original.debitPaisa,
+    isReversal: 1,
+    reversedEntryId: original.id,
+    reversalReason: input.reason.trim(),
+    createdBy: input.reversedBy,
+  });
 }

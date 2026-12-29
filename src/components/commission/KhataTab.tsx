@@ -1,0 +1,598 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useTheme } from '../../hooks/use-theme';
+import * as commissionDb from '../../services/commissionDb';
+import type {
+  CommissionLedgerEntry,
+  CommissionLot,
+  CommissionParty,
+  CommissionPaymentMethod,
+  CommissionSettings,
+  LedgerEntryType,
+  PartyRole,
+  PaymentDirection,
+} from '../../services/commissionDb';
+import { formatPaisa, formatWeight, toPaisa } from '../../services/commissionMath';
+import { Button } from '../Button';
+import { Card } from '../Card';
+import { Input } from '../Input';
+
+export function KhataTab({
+  businessId,
+  settings,
+  createdBy,
+  onExportPartyPdf,
+  onExportPartyExcel,
+  onPrintPartyStatement,
+  onSharePartyWhatsApp,
+  onOpenPaymentSlip,
+}: {
+  businessId: string;
+  settings: CommissionSettings;
+  createdBy: string;
+  onExportPartyPdf?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
+  onExportPartyExcel?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
+  onPrintPartyStatement?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
+  onSharePartyWhatsApp?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
+  onOpenPaymentSlip?: (paymentId: string) => void;
+}) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
+  const maundKg = settings.maundKg || 40;
+
+  const [loading, setLoading] = useState(true);
+  const [parties, setParties] = useState<CommissionParty[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
+
+  // Selected party detail
+  const [selectedParty, setSelectedParty] = useState<CommissionParty | null>(null);
+  const [entries, setEntries] = useState<CommissionLedgerEntry[]>([]);
+  const [partyLots, setPartyLots] = useState<CommissionLot[]>([]);
+
+  // Ledger filters
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [entryTypeFilter, setEntryTypeFilter] = useState<'all' | LedgerEntryType>('all');
+
+  // Payment / Advance Modal
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payDirection, setPayDirection] = useState<PaymentDirection>('received');
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState<CommissionPaymentMethod>('cash');
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [payNotes, setPayNotes] = useState('');
+
+  // Manual Entry Modal
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualType, setManualType] = useState<'debit' | 'credit'>('debit');
+  const [manualAmount, setManualAmount] = useState('');
+  const [manualDesc, setManualDesc] = useState('');
+  const [manualDate, setManualDate] = useState(() => new Date().toISOString().split('T')[0]);
+
+  // Reversal Modal
+  const [reverseEntryTarget, setReverseEntryTarget] = useState<CommissionLedgerEntry | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+
+  const loadParties = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = searchQuery.trim()
+        ? await commissionDb.searchParties(businessId, searchQuery)
+        : await commissionDb.getParties(businessId);
+      setParties(list);
+      if (selectedParty) {
+        const refreshed = list.find((p) => p.id === selectedParty.id) || null;
+        setSelectedParty(refreshed);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [businessId, searchQuery, selectedParty?.id]);
+
+  const loadPartyDetail = useCallback(
+    async (party: CommissionParty) => {
+      const [led, lots] = await Promise.all([
+        commissionDb.getLedgerEntries(businessId, {
+          partyId: party.id,
+          fromDate: fromDate.trim() || undefined,
+          toDate: toDate.trim() || undefined,
+          entryType: entryTypeFilter === 'all' ? undefined : entryTypeFilter,
+        }),
+        commissionDb.getLots(businessId),
+      ]);
+      setEntries(led);
+      setPartyLots(lots.filter((l) => l.supplierId === party.id));
+    },
+    [businessId, fromDate, toDate, entryTypeFilter]
+  );
+
+  useEffect(() => {
+    loadParties();
+  }, [loadParties]);
+
+  useEffect(() => {
+    if (selectedParty) {
+      loadPartyDetail(selectedParty);
+    }
+  }, [selectedParty, loadPartyDetail]);
+
+  const filteredParties = useMemo(() => {
+    return parties.filter((p) => {
+      if (roleFilter !== 'all' && p.role !== roleFilter && p.role !== 'both') return false;
+      if (unpaidOnly && p.balancePaisa === 0) return false;
+      return true;
+    });
+  }, [parties, roleFilter, unpaidOnly]);
+
+  const handleRecordPayment = async () => {
+    if (!selectedParty) return;
+    const amt = parseFloat(payAmount || '0');
+    if (isNaN(amt) || amt <= 0) {
+      Alert.alert('Invalid Amount', 'Enter an amount greater than 0.');
+      return;
+    }
+    try {
+      const pmt = await commissionDb.recordPayment(businessId, {
+        paymentDate: payDate,
+        partyId: selectedParty.id,
+        direction: payDirection,
+        amountPaisa: toPaisa(amt),
+        paymentMethod: payMethod,
+        notes: payNotes,
+        createdBy,
+      });
+      setPayModalOpen(false);
+      setPayAmount('');
+      setPayNotes('');
+      await loadParties();
+      if (onOpenPaymentSlip) onOpenPaymentSlip(pmt.id);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to record payment.');
+    }
+  };
+
+  const handleManualEntry = async () => {
+    if (!selectedParty) return;
+    const amt = parseFloat(manualAmount || '0');
+    if (isNaN(amt) || amt <= 0 || !manualDesc.trim()) {
+      Alert.alert('Required', 'Enter a valid amount and description.');
+      return;
+    }
+    try {
+      await commissionDb.addManualLedgerEntry(businessId, {
+        partyId: selectedParty.id,
+        entryDate: manualDate,
+        type: manualType,
+        amountPaisa: toPaisa(amt),
+        description: manualDesc.trim(),
+        createdBy,
+      });
+      setManualModalOpen(false);
+      setManualAmount('');
+      setManualDesc('');
+      await loadParties();
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to post entry.');
+    }
+  };
+
+  const handleConfirmReverse = async () => {
+    if (!reverseEntryTarget || !reverseReason.trim()) {
+      Alert.alert('Reason Required', 'Please provide a reason for reversing this entry.');
+      return;
+    }
+    try {
+      await commissionDb.reverseLedgerEntry(businessId, {
+        entryId: reverseEntryTarget.id,
+        reason: reverseReason.trim(),
+        reversedBy: createdBy,
+      });
+      setReverseEntryTarget(null);
+      setReverseReason('');
+      await loadParties();
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to reverse entry.');
+    }
+  };
+
+  const formatBalanceLabel = (balPaisa: number) => {
+    if (balPaisa > 0) return `${formatPaisa(balPaisa)} · To Receive (Lena)`;
+    if (balPaisa < 0) return `${formatPaisa(Math.abs(balPaisa))} · To Pay (Dena)`;
+    return 'Rs 0 · Settled';
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      {!selectedParty ? (
+        <View style={{ gap: 12 }}>
+          <Card style={styles.card}>
+            <TextInput
+              style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
+              placeholder="Search Khata by name (e.g. Ali), phone, village, or account #..."
+              placeholderTextColor={theme.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            <View style={styles.filterRow}>
+              {(['all', 'buyer', 'farmer', 'both'] as const).map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  onPress={() => setRoleFilter(r)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: roleFilter === r ? theme.primary : theme.background,
+                      borderColor: roleFilter === r ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: roleFilter === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
+                    {r.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity
+                onPress={() => setUnpaidOnly(!unpaidOnly)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: unpaidOnly ? theme.accent : theme.background,
+                    borderColor: unpaidOnly ? theme.accent : theme.border,
+                  },
+                ]}
+              >
+                <Text style={{ color: unpaidOnly ? '#1A1A1A' : theme.text, fontWeight: '700', fontSize: 11 }}>
+                  UNPAID ONLY
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Card>
+
+          {loading ? (
+            <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 30 }} />
+          ) : filteredParties.length === 0 ? (
+            <Card style={styles.emptyCard}>
+              <Text style={{ fontWeight: '800', color: theme.text }}>No Matching Accounts</Text>
+            </Card>
+          ) : (
+            filteredParties.map((p) => (
+              <TouchableOpacity key={p.id} onPress={() => setSelectedParty(p)} activeOpacity={0.8}>
+                <Card style={styles.partyRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>
+                      {p.name} <Text style={{ fontSize: 11, color: theme.accent }}>({p.accountNumber})</Text>
+                    </Text>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
+                      {p.phone || 'No phone'} {p.village ? `· ${p.village}` : ''} · {p.role.toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontWeight: '800',
+                        color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted,
+                      }}
+                    >
+                      {formatPaisa(Math.abs(p.balancePaisa))}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: theme.textMuted }}>
+                      {p.balancePaisa > 0 ? 'To Receive (Lena)' : p.balancePaisa < 0 ? 'To Pay (Dena)' : 'Settled'}
+                    </Text>
+                  </View>
+                </Card>
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
+      ) : (
+        <View style={{ gap: 14 }}>
+          {/* Party Profile Header */}
+          <Card style={styles.card}>
+            <View style={styles.profileTop}>
+              <TouchableOpacity onPress={() => setSelectedParty(null)} style={styles.backBtn}>
+                <Ionicons name="arrow-back" size={20} color={theme.text} />
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: theme.text }}>
+                  {selectedParty.name} ({selectedParty.accountNumber})
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {selectedParty.phone} {selectedParty.village ? `· ${selectedParty.village}` : ''} · {selectedParty.role.toUpperCase()}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ fontSize: 11, color: theme.textMuted }}>Current Balance</Text>
+                <Text
+                  style={{
+                    fontSize: 16,
+                    fontWeight: '800',
+                    color: selectedParty.balancePaisa > 0 ? theme.success : selectedParty.balancePaisa < 0 ? theme.danger : theme.text,
+                  }}
+                >
+                  {formatBalanceLabel(selectedParty.balancePaisa)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.actionRow}>
+              <Button title="Payment / Peshgi" size="small" onPress={() => setPayModalOpen(true)} />
+              <Button title="Manual Entry" size="small" variant="outline" onPress={() => setManualModalOpen(true)} />
+              {onExportPartyPdf && (
+                <Button title="PDF" size="small" variant="outline" onPress={() => onExportPartyPdf(selectedParty, entries)} />
+              )}
+              {onExportPartyExcel && (
+                <Button title="Excel/CSV" size="small" variant="outline" onPress={() => onExportPartyExcel(selectedParty, entries)} />
+              )}
+              {onPrintPartyStatement && (
+                <Button title="Print A4" size="small" variant="outline" onPress={() => onPrintPartyStatement(selectedParty, entries)} />
+              )}
+              {onSharePartyWhatsApp && (
+                <Button title="WhatsApp" size="small" variant="outline" onPress={() => onSharePartyWhatsApp(selectedParty, entries)} />
+              )}
+            </View>
+          </Card>
+
+          {/* Filters */}
+          <Card style={styles.card}>
+            <View style={[styles.twoCol, { flexWrap: 'wrap' }]}>
+              <View style={{ flex: 1, minWidth: 130 }}>
+                <Input label="From Date" value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
+              </View>
+              <View style={{ flex: 1, minWidth: 130 }}>
+                <Input label="To Date" value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
+              </View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.filterRow}>
+                {(['all', 'sale', 'settlement', 'payment', 'advance', 'manual', 'reversal'] as const).map((et) => (
+                  <TouchableOpacity
+                    key={et}
+                    onPress={() => setEntryTypeFilter(et)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: entryTypeFilter === et ? theme.primary : theme.background,
+                        borderColor: entryTypeFilter === et ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: entryTypeFilter === et ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
+                      {et.toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </Card>
+
+          {/* Running Khata Table */}
+          <Card style={styles.card}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Khata Ledger ({entries.length})</Text>
+            {entries.length === 0 ? (
+              <Text style={{ color: theme.textSecondary, fontSize: 13 }}>No entries match these filters.</Text>
+            ) : (
+              entries.map((e) => (
+                <View key={e.id} style={[styles.entryRow, { borderBottomColor: theme.border }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>
+                      {e.entryNumber} · {e.entryDate} · {e.entryType.toUpperCase()}
+                    </Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, marginTop: 2 }}>
+                      {e.description}
+                    </Text>
+                    {e.weightGrams > 0 && (
+                      <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                        {e.productName} ({e.gradeName}) · {formatWeight(e.weightGrams, e.maundKgSnapshot)} @ {formatPaisa(e.ratePaisa)}/{e.rateUnit}
+                      </Text>
+                    )}
+                    {e.reversedAt ? (
+                      <Text style={{ fontSize: 11, color: theme.danger, marginTop: 2 }}>
+                        Reversed by {e.reversedBy} ({e.reversalReason})
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={{ alignItems: 'flex-end', marginLeft: 10 }}>
+                    {e.debitPaisa > 0 && (
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: theme.danger }}>
+                        Naam: {formatPaisa(e.debitPaisa)}
+                      </Text>
+                    )}
+                    {e.creditPaisa > 0 && (
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: theme.success }}>
+                        Jama: {formatPaisa(e.creditPaisa)}
+                      </Text>
+                    )}
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.text, marginTop: 2 }}>
+                      Bal: {formatBalanceLabel(e.runningBalancePaisa)}
+                    </Text>
+                    {!e.reversedAt && e.isReversal === 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setReverseEntryTarget(e);
+                          setReverseReason('');
+                        }}
+                        style={{ marginTop: 4 }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: theme.warning }}>Reverse</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
+          </Card>
+
+          {/* Party Lots (if supplier/farmer) */}
+          {partyLots.length > 0 && (
+            <Card style={styles.card}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Consignment / Supply Lots</Text>
+              {partyLots.map((l) => (
+                <View key={l.id} style={[styles.entryRow, { borderBottomColor: theme.border }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 13 }}>
+                      {l.slipNumber} · {l.productName} (Grade {l.gradeName})
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                      {l.lotDate} · Net In: {formatWeight(l.netGrams, maundKg)}
+                    </Text>
+                  </View>
+                  <Text style={{ fontWeight: '800', color: l.remainingGrams > 0 ? theme.primary : theme.textMuted, fontSize: 12 }}>
+                    Rem: {formatWeight(l.remainingGrams, maundKg)}
+                  </Text>
+                </View>
+              ))}
+            </Card>
+          )}
+        </View>
+      )}
+
+      {/* Payment / Advance Modal */}
+      <Modal visible={payModalOpen} transparent animationType="fade" onRequestClose={() => setPayModalOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Record Payment / Advance</Text>
+            <View style={styles.filterRow}>
+              {(['received', 'paid', 'advance_peshgi'] as PaymentDirection[]).map((d) => (
+                <TouchableOpacity
+                  key={d}
+                  onPress={() => setPayDirection(d)}
+                  style={[
+                    styles.chip,
+                    {
+                      flex: 1,
+                      alignItems: 'center',
+                      backgroundColor: payDirection === d ? theme.primary : theme.background,
+                      borderColor: payDirection === d ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: payDirection === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
+                    {d === 'received' ? 'Received' : d === 'paid' ? 'Paid' : 'Peshgi'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Input label="Date (YYYY-MM-DD)" value={payDate} onChangeText={setPayDate} />
+            <Input label="Amount (PKR)" value={payAmount} onChangeText={setPayAmount} keyboardType="numeric" placeholder="20000" />
+            <View style={styles.filterRow}>
+              {(['cash', 'bank', 'cheque', 'mobile_wallet'] as CommissionPaymentMethod[]).map((pm) => (
+                <TouchableOpacity
+                  key={pm}
+                  onPress={() => setPayMethod(pm)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: payMethod === pm ? theme.primary : theme.background,
+                      borderColor: payMethod === pm ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: payMethod === pm ? '#FFF' : theme.text, fontWeight: '700', fontSize: 10 }}>
+                    {pm.replace('_', ' ').toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Input label="Notes" value={payNotes} onChangeText={setPayNotes} placeholder="Optional notes" />
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setPayModalOpen(false)} style={{ flex: 1 }} />
+              <Button title="Save Payment" onPress={handleRecordPayment} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+
+      {/* Manual Entry Modal */}
+      <Modal visible={manualModalOpen} transparent animationType="fade" onRequestClose={() => setManualModalOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Manual Khata Entry</Text>
+            <View style={styles.filterRow}>
+              {(['debit', 'credit'] as const).map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  onPress={() => setManualType(t)}
+                  style={[
+                    styles.chip,
+                    {
+                      flex: 1,
+                      alignItems: 'center',
+                      backgroundColor: manualType === t ? theme.primary : theme.background,
+                      borderColor: manualType === t ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: manualType === t ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                    {t === 'debit' ? 'Debit (Naam)' : 'Credit (Jama)'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Input label="Date (YYYY-MM-DD)" value={manualDate} onChangeText={setManualDate} />
+            <Input label="Amount (PKR)" value={manualAmount} onChangeText={setManualAmount} keyboardType="numeric" />
+            <Input label="Description" value={manualDesc} onChangeText={setManualDesc} placeholder="Reason / details" />
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setManualModalOpen(false)} style={{ flex: 1 }} />
+              <Button title="Post Entry" onPress={handleManualEntry} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+
+      {/* Reversal Modal */}
+      <Modal visible={!!reverseEntryTarget} transparent animationType="fade" onRequestClose={() => setReverseEntryTarget(null)}>
+        <View style={styles.modalOverlay}>
+          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Reverse {reverseEntryTarget?.entryNumber}
+            </Text>
+            <Text style={{ fontSize: 12, color: theme.textSecondary, marginBottom: 10 }}>
+              Original entries are never deleted. A compensating reversal entry will be posted with an audit trail.
+            </Text>
+            <Input label="Reversal Reason (Required)" value={reverseReason} onChangeText={setReverseReason} placeholder="e.g. Wrong weight entered" />
+            <View style={styles.modalFooter}>
+              <Button title="Cancel" variant="outline" onPress={() => setReverseEntryTarget(null)} style={{ flex: 1 }} />
+              <Button title="Confirm Reversal" onPress={handleConfirmReverse} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: 16, paddingBottom: 40 },
+  card: { padding: 16 },
+  searchInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, marginBottom: 10 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  emptyCard: { padding: 28, alignItems: 'center' },
+  partyRow: { padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  profileTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  backBtn: { padding: 6 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  twoCol: { flexDirection: 'row', gap: 10 },
+  sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 10 },
+  entryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  modalBox: { width: '100%', maxWidth: 460, padding: 20 },
+  modalFooter: { flexDirection: 'row', gap: 10, marginTop: 14 },
+});

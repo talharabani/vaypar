@@ -17,6 +17,11 @@ import {
 } from 'react-native';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { KhataTab } from '../../components/commission/KhataTab';
+import { LotsAndProductsTab } from '../../components/commission/LotsAndProductsTab';
+import { ReportsTab } from '../../components/commission/ReportsTab';
+import { SalesPosTab } from '../../components/commission/SalesPosTab';
+import { SlipPreviewModal } from '../../components/commission/SlipPreviewModal';
 import { Input } from '../../components/Input';
 import ScreenWrapper from '../../components/ScreenWrapper';
 import { useAuth } from '../../context/AuthContext';
@@ -24,7 +29,13 @@ import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type { CommissionChargeType, CommissionGrade, CommissionSettings } from '../../services/commissionDb';
 import type { ChargeCalcMode, ChargePayer } from '../../services/commissionMath';
-import { ROUNDING_RULE_DOC, toPaisa } from '../../services/commissionMath';
+import { formatPaisa, ROUNDING_RULE_DOC, toPaisa } from '../../services/commissionMath';
+import {
+  exportKhataToExcel,
+  generateKhataStatementHTML,
+  printA4Html,
+  shareOrDownloadPdf,
+} from '../../services/commissionPrinting';
 
 type CommissionTab = 'pos' | 'lots' | 'khata' | 'reports' | 'settings';
 
@@ -44,8 +55,11 @@ export default function CommissionWorkspaceScreen() {
   const isDesktop = width >= 900;
 
   const [activeTab, setActiveTab] = useState<CommissionTab>(
-    (params.tab as CommissionTab) || 'settings'
+    (params.tab as CommissionTab) || 'pos'
   );
+  const [slipModalVisible, setSlipModalVisible] = useState(false);
+  const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
+  const [slipPaymentId, setSlipPaymentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -301,23 +315,77 @@ export default function CommissionWorkspaceScreen() {
         <View style={styles.center}>
           <ActivityIndicator size="large" color={theme.primary} />
         </View>
-      ) : activeTab !== 'settings' ? (
-        <ScrollView contentContainerStyle={styles.scrollBody}>
-          <Card style={styles.placeholderCard}>
-            <Ionicons name="construct-outline" size={36} color={theme.accent} />
-            <Text style={[styles.placeholderTitle, { color: theme.text }]}>
-              {TAB_ITEMS.find((t) => t.id === activeTab)?.label} — Coming in Next Phase
-            </Text>
-            <Text style={[styles.placeholderDesc, { color: theme.textSecondary }]}>
-              Phase 1 (Business Type & Settings) is active. Configure your maund size, quality grades, charges, and slip prefixes in Settings while Phases 2–6 are rolled out.
-            </Text>
-            <Button
-              title="Open Aarhat Settings"
-              onPress={() => setActiveTab('settings')}
-              style={{ marginTop: 12 }}
-            />
-          </Card>
-        </ScrollView>
+      ) : activeTab === 'pos' && settings ? (
+        <SalesPosTab
+          businessId={businessId}
+          settings={settings}
+          chargeTypes={charges}
+          createdBy={user?.name || user?.id || 'owner'}
+          onOpenSlip={(saleId) => {
+            setSlipSaleId(saleId);
+            setSlipPaymentId(null);
+            setSlipModalVisible(true);
+          }}
+        />
+      ) : activeTab === 'lots' && settings ? (
+        <LotsAndProductsTab
+          businessId={businessId}
+          settings={settings}
+          grades={grades}
+          createdBy={user?.name || user?.id || 'owner'}
+        />
+      ) : activeTab === 'khata' && settings ? (
+        <KhataTab
+          businessId={businessId}
+          settings={settings}
+          createdBy={user?.name || user?.id || 'owner'}
+          onOpenPaymentSlip={(paymentId) => {
+            setSlipSaleId(null);
+            setSlipPaymentId(paymentId);
+            setSlipModalVisible(true);
+          }}
+          onExportPartyExcel={(party, entries) => exportKhataToExcel(party, entries, settings.maundKg)}
+          onPrintPartyStatement={(party, entries) => {
+            const html = generateKhataStatementHTML(
+              { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+              settings,
+              party,
+              entries
+            );
+            return printA4Html(html);
+          }}
+          onExportPartyPdf={(party, entries) => {
+            const html = generateKhataStatementHTML(
+              { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+              settings,
+              party,
+              entries
+            );
+            return shareOrDownloadPdf(html, `Khata_${party.name.replace(/\s+/g, '_')}`);
+          }}
+          onSharePartyWhatsApp={(party, entries) => {
+            const html = generateKhataStatementHTML(
+              { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+              settings,
+              party,
+              entries
+            );
+            const balText =
+              party.balancePaisa > 0
+                ? `${formatPaisa(party.balancePaisa)} To Receive (Lena)`
+                : party.balancePaisa < 0
+                  ? `${formatPaisa(Math.abs(party.balancePaisa))} To Pay (Dena)`
+                  : 'Rs 0 Settled';
+            return shareOrDownloadPdf(
+              html,
+              `Khata_${party.name.replace(/\s+/g, '_')}`,
+              party.phone,
+              `${user?.businessName || 'Commission Shop'} - Khata Statement for ${party.name}: Current Balance ${balText}`
+            );
+          }}
+        />
+      ) : activeTab === 'reports' && settings ? (
+        <ReportsTab businessId={businessId} settings={settings} />
       ) : (
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
           <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
@@ -553,6 +621,22 @@ export default function CommissionWorkspaceScreen() {
           </Card>
         </View>
       </Modal>
+
+      {settings && (
+        <SlipPreviewModal
+          visible={slipModalVisible}
+          onClose={() => setSlipModalVisible(false)}
+          businessId={businessId}
+          shop={{
+            businessName: user?.businessName || 'Commission Shop',
+            phone: user?.phone,
+            address: user?.address,
+          }}
+          settings={settings}
+          saleId={slipSaleId}
+          paymentId={slipPaymentId}
+        />
+      )}
     </ScreenWrapper>
   );
 }

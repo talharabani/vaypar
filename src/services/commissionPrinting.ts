@@ -1,0 +1,451 @@
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+import * as XLSX from 'xlsx';
+import { Alert, Linking, Platform } from 'react-native';
+import type {
+  CommissionLedgerEntry,
+  CommissionParty,
+  CommissionPayment,
+  CommissionSale,
+  CommissionSaleCharge,
+  CommissionSettings,
+} from './commissionDb';
+import { formatPaisa, formatWeight } from './commissionMath';
+
+export interface ShopPrintInfo {
+  businessName: string;
+  phone?: string;
+  address?: string;
+}
+
+function escapeHtml(text: string): string {
+  return (text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function wrapHtmlDocument(title: string, bodyHtml: string, isRtl: boolean): string {
+  return `<!DOCTYPE html>
+<html lang="${isRtl ? 'ur' : 'en'}" dir="${isRtl ? 'rtl' : 'ltr'}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&family=Inter:wght@400;600;700;800&display=swap');
+    * { box-sizing: border-box; }
+    body {
+      font-family: ${isRtl ? "'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, sans-serif" : "'Inter', 'Segoe UI', Tahoma, sans-serif"};
+      color: #111827;
+      margin: 0;
+      padding: 20px;
+      background: #FFFFFF;
+      direction: ${isRtl ? 'rtl' : 'ltr'};
+    }
+    .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #D1D5DB; padding: 24px; border-radius: 8px; }
+    .header { border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .shop-name { font-size: 20px; font-weight: 800; }
+    .muted { font-size: 12px; color: #4B5563; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; background: #1A1A1A; color: #C5A880; font-size: 11px; font-weight: 700; }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 12px; }
+    th, td { border: 1px solid #D1D5DB; padding: 8px; text-align: ${isRtl ? 'right' : 'left'}; }
+    th { background: #F3F4F6; font-weight: 700; }
+    .num { text-align: ${isRtl ? 'left' : 'right'}; font-variant-numeric: tabular-nums; }
+    .totals { width: 100%; max-width: 340px; margin-${isRtl ? 'right' : 'left'}: auto; font-size: 13px; }
+    .totals-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed #E5E7EB; }
+    .totals-row.grand { font-size: 15px; font-weight: 800; border-bottom: 2px solid #1A1A1A; padding: 8px 0; }
+    .footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid #E5E7EB; font-size: 11px; color: #6B7280; text-align: center; }
+    @media print { body { padding: 0; } .sheet { border: none; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">${bodyHtml}</div>
+</body>
+</html>`;
+}
+
+export function generateBuyerSaleSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  sale: CommissionSale,
+  charges: CommissionSaleCharge[]
+): string {
+  const isRtl = settings.language === 'ur';
+  const buyerCharges = charges.filter((c) => c.payer === 'buyer' && c.amountPaisa > 0);
+  const weightStr = formatWeight(sale.weightGrams, sale.maundKgSnapshot, settings.language);
+
+  const chargeRows = buyerCharges
+    .map(
+      (c) => `
+      <div class="totals-row">
+        <span>${escapeHtml(isRtl && c.nameUr ? c.nameUr : c.name)}</span>
+        <span>${formatPaisa(c.amountPaisa)}</span>
+      </div>`
+    )
+    .join('');
+
+  const body = `
+    <div class="header">
+      <div>
+        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
+        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+        ${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}
+        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
+      </div>
+      <div>
+        <span class="badge">${isRtl ? 'خریداری پرچی' : 'BUYER SALE SLIP'}</span>
+        <div style="font-weight:800;margin-top:6px;">#${escapeHtml(sale.slipNumber)}</div>
+        <div class="muted">${escapeHtml(sale.saleDate)}</div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div><strong>${isRtl ? 'خریدار:' : 'Buyer:'}</strong> ${escapeHtml(sale.buyerName)}</div>
+      <div><strong>${isRtl ? 'لاٹ نمبر:' : 'Lot #:'}</strong> ${escapeHtml(sale.lotSlipNumber)}</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>${isRtl ? 'جنس' : 'Product'}</th>
+          <th>${isRtl ? 'گریڈ' : 'Grade'}</th>
+          <th>${isRtl ? 'وزن' : 'Weight'}</th>
+          <th class="num">${isRtl ? 'ریٹ' : 'Rate'}</th>
+          <th class="num">${isRtl ? 'رقم' : 'Gross'}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${escapeHtml(sale.productName)}</td>
+          <td>${escapeHtml(sale.gradeName)}</td>
+          <td>${escapeHtml(weightStr)}</td>
+          <td class="num">${formatPaisa(sale.ratePaisa)} / ${sale.rateUnit}</td>
+          <td class="num">${formatPaisa(sale.grossAmountPaisa)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row"><span>${isRtl ? 'کل مالیت' : 'Gross Amount'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
+      ${chargeRows}
+      <div class="totals-row grand"><span>${isRtl ? 'کل بل' : 'Buyer Total'}</span><span>${formatPaisa(sale.buyerTotalPaisa)}</span></div>
+      <div class="totals-row"><span>${isRtl ? 'وصول شدہ' : 'Paid'} (${escapeHtml(sale.paymentMethod)})</span><span>${formatPaisa(sale.paidAmountPaisa)}</span></div>
+      <div class="totals-row"><strong>${isRtl ? 'بقایا (لینا)' : 'Remaining Balance'}</strong><strong>${formatPaisa(sale.balancePaisa)}</strong></div>
+    </div>
+    ${settings.slipFooter ? `<div class="footer">${escapeHtml(settings.slipFooter)}</div>` : ''}
+  `;
+
+  return wrapHtmlDocument(`Sale Slip ${sale.slipNumber}`, body, isRtl);
+}
+
+export function generateFarmerSettlementSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  sale: CommissionSale,
+  charges: CommissionSaleCharge[]
+): string {
+  const isRtl = settings.language === 'ur';
+  const farmerCharges = charges.filter((c) => c.payer === 'farmer' && c.amountPaisa > 0);
+  const weightStr = formatWeight(sale.weightGrams, sale.maundKgSnapshot, settings.language);
+
+  const chargeRows = farmerCharges
+    .map(
+      (c) => `
+      <div class="totals-row">
+        <span>${escapeHtml(isRtl && c.nameUr ? c.nameUr : c.name)}</span>
+        <span>- ${formatPaisa(c.amountPaisa)}</span>
+      </div>`
+    )
+    .join('');
+
+  const body = `
+    <div class="header">
+      <div>
+        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
+        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
+      </div>
+      <div>
+        <span class="badge">${isRtl ? 'زمیندار پٹی / حساب' : 'FARMER SETTLEMENT'}</span>
+        <div style="font-weight:800;margin-top:6px;">#${escapeHtml(sale.settlementSlipNumber || sale.slipNumber)}</div>
+        <div class="muted">${escapeHtml(sale.saleDate)}</div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div><strong>${isRtl ? 'زمیندار:' : 'Farmer / Supplier:'}</strong> ${escapeHtml(sale.farmerName)}</div>
+      <div><strong>${isRtl ? 'لاٹ نمبر:' : 'Lot #:'}</strong> ${escapeHtml(sale.lotSlipNumber)}</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>${isRtl ? 'جنس' : 'Product'}</th>
+          <th>${isRtl ? 'گریڈ' : 'Grade'}</th>
+          <th>${isRtl ? 'وزن' : 'Weight'}</th>
+          <th class="num">${isRtl ? 'ریٹ' : 'Rate'}</th>
+          <th class="num">${isRtl ? 'خام رقم' : 'Gross'}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${escapeHtml(sale.productName)}</td>
+          <td>${escapeHtml(sale.gradeName)}</td>
+          <td>${escapeHtml(weightStr)}</td>
+          <td class="num">${formatPaisa(sale.ratePaisa)} / ${sale.rateUnit}</td>
+          <td class="num">${formatPaisa(sale.grossAmountPaisa)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row"><span>${isRtl ? 'خام رقم' : 'Gross Sale'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
+      ${chargeRows}
+      <div class="totals-row grand"><span>${isRtl ? 'خالص رقم (جمع)' : 'Net Credited to Khata'}</span><span>${formatPaisa(sale.farmerNetPaisa)}</span></div>
+    </div>
+    ${settings.slipFooter ? `<div class="footer">${escapeHtml(settings.slipFooter)}</div>` : ''}
+  `;
+
+  return wrapHtmlDocument(`Settlement ${sale.settlementSlipNumber || sale.slipNumber}`, body, isRtl);
+}
+
+export function generatePaymentSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  payment: CommissionPayment
+): string {
+  const isRtl = settings.language === 'ur';
+  const dirLabel =
+    payment.direction === 'received'
+      ? isRtl ? 'وصولی' : 'Payment Received'
+      : payment.direction === 'advance_peshgi'
+        ? isRtl ? 'پیشگی' : 'Advance (Peshgi)'
+        : isRtl ? 'ادائیگی' : 'Payment Paid';
+
+  const body = `
+    <div class="header">
+      <div>
+        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
+        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+      </div>
+      <div>
+        <span class="badge">${isRtl ? 'ادائیگی پرچی' : 'PAYMENT SLIP'}</span>
+        <div style="font-weight:800;margin-top:6px;">#${escapeHtml(payment.slipNumber)}</div>
+        <div class="muted">${escapeHtml(payment.paymentDate)}</div>
+      </div>
+    </div>
+    <div class="meta">
+      <div><strong>${isRtl ? 'پارٹی:' : 'Party:'}</strong> ${escapeHtml(payment.partyName)}</div>
+      <div><strong>${isRtl ? 'طریقہ:' : 'Method:'}</strong> ${escapeHtml(payment.paymentMethod.toUpperCase())}</div>
+    </div>
+    <div class="totals">
+      <div class="totals-row"><span>${escapeHtml(dirLabel)}</span><span>${formatPaisa(payment.amountPaisa)}</span></div>
+      ${payment.notes ? `<div class="totals-row"><span>${isRtl ? 'تفصیل' : 'Notes'}</span><span>${escapeHtml(payment.notes)}</span></div>` : ''}
+    </div>
+  `;
+  return wrapHtmlDocument(`Payment ${payment.slipNumber}`, body, isRtl);
+}
+
+export function generateKhataStatementHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  party: CommissionParty,
+  entries: CommissionLedgerEntry[]
+): string {
+  const isRtl = settings.language === 'ur';
+  const balLabel =
+    party.balancePaisa > 0
+      ? `${formatPaisa(party.balancePaisa)} (${isRtl ? 'لینا' : 'To Receive / Lena'})`
+      : party.balancePaisa < 0
+        ? `${formatPaisa(Math.abs(party.balancePaisa))} (${isRtl ? 'دینا' : 'To Pay / Dena'})`
+        : 'Rs 0 (Settled)';
+
+  const rows = entries
+    .map((e) => {
+      const rBal =
+        e.runningBalancePaisa > 0
+          ? `${formatPaisa(e.runningBalancePaisa)} Lena`
+          : e.runningBalancePaisa < 0
+            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} Dena`
+            : 'Rs 0';
+      return `
+        <tr>
+          <td>${escapeHtml(e.entryDate)}</td>
+          <td>${escapeHtml(e.entryNumber)}</td>
+          <td>${escapeHtml(e.description)}</td>
+          <td>${escapeHtml(e.productName ? `${e.productName} (${e.gradeName})` : '-')}</td>
+          <td>${e.weightGrams > 0 ? escapeHtml(formatWeight(e.weightGrams, e.maundKgSnapshot, settings.language)) : '-'}</td>
+          <td class="num">${e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}</td>
+          <td class="num">${e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}</td>
+          <td class="num"><strong>${rBal}</strong></td>
+        </tr>`;
+    })
+    .join('');
+
+  const body = `
+    <div class="header">
+      <div>
+        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
+        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
+      </div>
+      <div>
+        <span class="badge">${isRtl ? 'کھاتہ اسٹیٹمنٹ' : 'KHATA STATEMENT'}</span>
+        <div style="font-weight:800;margin-top:6px;">${escapeHtml(party.name)} (${escapeHtml(party.accountNumber)})</div>
+        <div class="muted">${escapeHtml(party.phone)} ${party.village ? `· ${escapeHtml(party.village)}` : ''}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>${isRtl ? 'تاریخ' : 'Date'}</th>
+          <th>${isRtl ? 'نمبر' : 'Entry #'}</th>
+          <th>${isRtl ? 'تفصیل' : 'Description'}</th>
+          <th>${isRtl ? 'جنس' : 'Item'}</th>
+          <th>${isRtl ? 'وزن' : 'Weight'}</th>
+          <th class="num">${isRtl ? 'نام (Debit)' : 'Debit (Naam)'}</th>
+          <th class="num">${isRtl ? 'جمع (Credit)' : 'Credit (Jama)'}</th>
+          <th class="num">${isRtl ? 'بقایا' : 'Balance'}</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row grand">
+        <span>${isRtl ? 'موجودہ بیلنس' : 'Current Balance'}</span>
+        <span>${balLabel}</span>
+      </div>
+    </div>
+  `;
+
+  return wrapHtmlDocument(`Khata - ${party.name}`, body, isRtl);
+}
+
+export function generateAarhatThermalSlipText(
+  shop: ShopPrintInfo,
+  sale: CommissionSale,
+  charges: CommissionSaleCharge[],
+  copyType: 'buyer' | 'farmer'
+): string {
+  const lines: string[] = [];
+  const relevantCharges = charges.filter((c) => c.payer === copyType && c.amountPaisa > 0);
+  lines.push(shop.businessName.toUpperCase());
+  if (shop.phone) lines.push(`Tel: ${shop.phone}`);
+  lines.push('--------------------------------');
+  lines.push(copyType === 'buyer' ? `SALE SLIP: ${sale.slipNumber}` : `SETTLEMENT: ${sale.settlementSlipNumber || sale.slipNumber}`);
+  lines.push(`Date: ${sale.saleDate}`);
+  lines.push(copyType === 'buyer' ? `Buyer: ${sale.buyerName}` : `Farmer: ${sale.farmerName}`);
+  lines.push('--------------------------------');
+  lines.push(`${sale.productName} (Grade ${sale.gradeName})`);
+  lines.push(`Wt: ${formatWeight(sale.weightGrams, sale.maundKgSnapshot)}`);
+  lines.push(`Rate: ${formatPaisa(sale.ratePaisa)}/${sale.rateUnit}`);
+  lines.push(`Gross: ${formatPaisa(sale.grossAmountPaisa)}`);
+  for (const ch of relevantCharges) {
+    lines.push(`${ch.name}: ${copyType === 'farmer' ? '-' : '+'}${formatPaisa(ch.amountPaisa)}`);
+  }
+  lines.push('--------------------------------');
+  if (copyType === 'buyer') {
+    lines.push(`TOTAL: ${formatPaisa(sale.buyerTotalPaisa)}`);
+    lines.push(`PAID:  ${formatPaisa(sale.paidAmountPaisa)}`);
+    lines.push(`BAL:   ${formatPaisa(sale.balancePaisa)}`);
+  } else {
+    lines.push(`NET CREDITED: ${formatPaisa(sale.farmerNetPaisa)}`);
+  }
+  lines.push('--------------------------------');
+  return lines.join('\n');
+}
+
+export async function printA4Html(html: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 300);
+      return;
+    }
+  }
+  await Print.printAsync({ html });
+}
+
+export async function printThermalText(text: string): Promise<void> {
+  const html = `<html><body style="font-family:monospace;font-size:12px;width:58mm;margin:0;padding:8px;white-space:pre-wrap;">${escapeHtml(text)}</body></html>`;
+  await printA4Html(html);
+}
+
+export async function shareOrDownloadPdf(html: string, filename: string, whatsappPhone?: string, textSummary?: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    // Download printable HTML/PDF view and optionally open WhatsApp with text
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filename}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    if (whatsappPhone !== undefined || textSummary) {
+      const cleanPhone = (whatsappPhone || '').replace(/[^\d]/g, '');
+      const msg = encodeURIComponent(textSummary || `Please find attached ${filename}`);
+      const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
+      Alert.alert('Downloaded', 'Statement downloaded. Opening WhatsApp — please attach the downloaded file.');
+      window.open(waUrl, '_blank');
+    }
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html });
+  const canShare = await Sharing.isAvailableAsync();
+  if (canShare) {
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: filename });
+  } else {
+    Alert.alert('PDF Saved', `Saved to ${uri}`);
+  }
+}
+
+export async function exportKhataToExcel(
+  party: CommissionParty,
+  entries: CommissionLedgerEntry[],
+  maundKg: number
+): Promise<void> {
+  const rows = entries.map((e) => ({
+    Date: e.entryDate,
+    'Entry #': e.entryNumber,
+    Type: e.entryType,
+    Description: e.description,
+    Product: e.productName,
+    Grade: e.gradeName,
+    Weight: e.weightGrams > 0 ? formatWeight(e.weightGrams, e.maundKgSnapshot || maundKg) : '',
+    'Debit (Naam) PKR': e.debitPaisa / 100,
+    'Credit (Jama) PKR': e.creditPaisa / 100,
+    'Running Balance PKR': e.runningBalancePaisa / 100,
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Khata');
+  const fileName = `Khata_${party.name.replace(/\s+/g, '_')}.xlsx`;
+
+  if (Platform.OS === 'web') {
+    XLSX.writeFile(wb, fileName);
+    return;
+  }
+
+  const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
+  const docDir = (FileSystem as any).documentDirectory || '';
+  const uri = `${docDir}${fileName}`;
+  await (FileSystem as any).writeAsStringAsync(uri, base64, {
+    encoding: (FileSystem as any).EncodingType?.Base64 || 'base64',
+  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri);
+  }
+}
