@@ -23,7 +23,9 @@ import type {
   CommissionSettings,
 } from '../../services/commissionDb';
 import {
+  BagType,
   calculateDefaultBardanaGrams,
+  calculateDefaultMazdooriGrams,
   calculateParchiBreakdown,
   calculateSaleBreakdown,
   ChargeInput,
@@ -55,7 +57,9 @@ export function SalesPosTab({
   const { width } = useWindowDimensions();
   const isDesktop = width >= 960;
   const maundKg = settings.maundKg || 40;
-  const bardanaPerBagGrams = settings.bardanaGramsPerBag ?? 2250;
+  const juteBardanaPerBagGrams = settings.bardanaGramsPerBag ?? 2250;
+  const plasticBardanaPerBagGrams = settings.plasticBardanaGramsPerBag ?? 1250;
+  const mazdooriPerBagGrams = settings.mazdooriGramsPerBag ?? 500;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -71,14 +75,17 @@ export function SalesPosTab({
   const [selectedLotId, setSelectedLotId] = useState('');
 
   const [bagsInput, setBagsInput] = useState('');
+  const [bagType, setBagType] = useState<BagType>('jute');
   const [kaantaKgInput, setKaantaKgInput] = useState('');
   const [bardanaKgInput, setBardanaKgInput] = useState('0');
   const [bardanaEditedManually, setBardanaEditedManually] = useState(false);
   const [mazdooriKgInput, setMazdooriKgInput] = useState('0');
+  const [mazdooriEditedManually, setMazdooriEditedManually] = useState(false);
   const [kaatKgInput, setKaatKgInput] = useState('0');
   const [rateInput, setRateInput] = useState('');
   const [extraLabelInput, setExtraLabelInput] = useState('');
   const [extraAmountInput, setExtraAmountInput] = useState('0');
+  const [extraSign, setExtraSign] = useState<'+' | '-'>('+');
 
   const [paidInput, setPaidInput] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<CommissionPaymentMethod>('cash');
@@ -146,14 +153,27 @@ export function SalesPosTab({
     );
   }, [buyers, buyerSearch]);
 
-  // Auto-calculate Bardana Kaat when Tadaad Bori changes (unless manually edited)
+  // Auto-calculate Bardana Kaat & Mazdoori when Tadaad Bori or Bag Type changes (unless manually edited)
+  const applyBagAutoFills = (bagsVal: string, nextBagType: BagType, forceBardana = false) => {
+    const bags = parseFloat(bagsVal || '0') || 0;
+    const perBagGrams = nextBagType === 'jute' ? juteBardanaPerBagGrams : plasticBardanaPerBagGrams;
+    if (!bardanaEditedManually || forceBardana) {
+      setBardanaKgInput((calculateDefaultBardanaGrams(bags, perBagGrams) / 1000).toString());
+    }
+    if (!mazdooriEditedManually) {
+      setMazdooriKgInput((calculateDefaultMazdooriGrams(bags, mazdooriPerBagGrams) / 1000).toString());
+    }
+  };
+
   const handleBagsChange = (txt: string) => {
     setBagsInput(txt);
-    if (!bardanaEditedManually) {
-      const bags = parseFloat(txt || '0') || 0;
-      const autoGrams = calculateDefaultBardanaGrams(bags, bardanaPerBagGrams);
-      setBardanaKgInput((autoGrams / 1000).toString());
-    }
+    applyBagAutoFills(txt, bagType);
+  };
+
+  const handleBagTypeChange = (nextType: BagType) => {
+    setBagType(nextType);
+    setBardanaEditedManually(false);
+    applyBagAutoFills(bagsInput, nextType, true);
   };
 
   const kaantaGrams = Math.max(0, Math.round((parseFloat(kaantaKgInput || '0') || 0) * 1000));
@@ -161,7 +181,8 @@ export function SalesPosTab({
   const mazdooriGrams = Math.max(0, Math.round((parseFloat(mazdooriKgInput || '0') || 0) * 1000));
   const kaatGrams = Math.max(0, Math.round((parseFloat(kaatKgInput || '0') || 0) * 1000));
   const ratePerManPaisa = toPaisa(parseFloat(rateInput || '0'));
-  const extraChargesPaisa = toPaisa(parseFloat(extraAmountInput || '0'));
+  const rawExtraPaisa = toPaisa(parseFloat(extraAmountInput || '0'));
+  const extraChargesPaisa = extraSign === '-' ? -rawExtraPaisa : rawExtraPaisa;
   const paidAmountPaisa = toPaisa(parseFloat(paidInput || '0'));
 
   const parchi = useMemo(
@@ -243,6 +264,7 @@ export function SalesPosTab({
         buyerId: selectedBuyerId,
         weightGrams: parchi.baqayaGrams,
         bagCount: parseInt(bagsInput || '0', 10) || 0,
+        bagType,
         kaantaGrams,
         bardanaGrams,
         mazdooriGrams,
@@ -259,10 +281,12 @@ export function SalesPosTab({
       });
 
       setBagsInput('');
+      setBagType('jute');
       setKaantaKgInput('');
       setBardanaKgInput('0');
       setBardanaEditedManually(false);
       setMazdooriKgInput('0');
+      setMazdooriEditedManually(false);
       setKaatKgInput('0');
       setExtraLabelInput('');
       setExtraAmountInput('0');
@@ -379,7 +403,31 @@ export function SalesPosTab({
             )}
 
             {/* Weight & Deduction Fields in exact order */}
-            <View style={[styles.twoCol, { marginTop: 10 }]}>
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 10 }]}>Bag Type (باردانہ قسم)</Text>
+            <View style={styles.pillRow}>
+              {([
+                ['jute', `Jute Bori (${(juteBardanaPerBagGrams / 1000).toFixed(2)} kg)`],
+                ['plastic', `Plastic Bag / Tora (${(plasticBardanaPerBagGrams / 1000).toFixed(2)} kg)`],
+              ] as const).map(([bt, label]) => (
+                <TouchableOpacity
+                  key={bt}
+                  onPress={() => handleBagTypeChange(bt)}
+                  style={[
+                    styles.chip,
+                    {
+                      flex: 1,
+                      alignItems: 'center',
+                      backgroundColor: bagType === bt ? theme.primary : theme.background,
+                      borderColor: bagType === bt ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: bagType === bt ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={[styles.twoCol, { marginTop: 4 }]}>
               <View style={{ flex: 1 }}>
                 <Input label="Tadaad Bori (Bags)" value={bagsInput} onChangeText={handleBagsChange} keyboardType="number-pad" placeholder="387" />
               </View>
@@ -391,7 +439,7 @@ export function SalesPosTab({
             <View style={styles.twoCol}>
               <View style={{ flex: 1 }}>
                 <Input
-                  label={`Bardana Kaat (kg) [${(bardanaPerBagGrams / 1000).toFixed(2)}/bag]`}
+                  label={`Bardana Kaat (kg)`}
                   value={bardanaKgInput}
                   onChangeText={(txt) => {
                     setBardanaEditedManually(true);
@@ -402,7 +450,16 @@ export function SalesPosTab({
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Input label="Mazdoori (kg)" value={mazdooriKgInput} onChangeText={setMazdooriKgInput} keyboardType="numeric" placeholder="293" />
+                <Input
+                  label={`Mazdoori / Chungi (kg) [${(mazdooriPerBagGrams / 1000).toFixed(1)}/bag]`}
+                  value={mazdooriKgInput}
+                  onChangeText={(txt) => {
+                    setMazdooriEditedManually(true);
+                    setMazdooriKgInput(txt);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="293"
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Input label="Kaat (kg, optional)" value={kaatKgInput} onChangeText={setKaatKgInput} keyboardType="numeric" placeholder="0" />
@@ -439,6 +496,25 @@ export function SalesPosTab({
               </View>
               <View style={{ flex: 1 }}>
                 <Input label="Extra Charge (Rs, optional)" value={extraAmountInput} onChangeText={setExtraAmountInput} keyboardType="numeric" placeholder="0" />
+              </View>
+              <View style={{ justifyContent: 'flex-end', paddingBottom: 8 }}>
+                <View style={styles.pillRow}>
+                  {(['+', '-'] as const).map((sgn) => (
+                    <TouchableOpacity
+                      key={sgn}
+                      onPress={() => setExtraSign(sgn)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: extraSign === sgn ? theme.primary : theme.background,
+                          borderColor: extraSign === sgn ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: extraSign === sgn ? '#FFF' : theme.text, fontWeight: '800', fontSize: 13 }}>{sgn}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             </View>
 
@@ -506,10 +582,12 @@ export function SalesPosTab({
                 <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{formatPaisa(c.amountPaisa)}</Text>
               </View>
             ))}
-            {extraChargesPaisa > 0 && (
+            {extraChargesPaisa !== 0 && (
               <View style={[styles.calcRow, { borderBottomColor: theme.border }]}>
-                <Text style={{ color: theme.textSecondary, fontSize: 12 }}>{extraLabelInput.trim() || 'Extra Charges'}</Text>
-                <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{formatPaisa(extraChargesPaisa)}</Text>
+                <Text style={{ color: theme.textSecondary, fontSize: 12 }}>{extraLabelInput.trim() || 'Extra Adjustment'}</Text>
+                <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+                  {extraChargesPaisa < 0 ? `- ${formatPaisa(Math.abs(extraChargesPaisa))}` : formatPaisa(extraChargesPaisa)}
+                </Text>
               </View>
             )}
 

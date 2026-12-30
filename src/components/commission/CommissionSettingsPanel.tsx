@@ -34,6 +34,8 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
   const [settings, setSettings] = useState<CommissionSettings | null>(null);
   const [maundKgInput, setMaundKgInput] = useState('40');
   const [bardanaPerBagInput, setBardanaPerBagInput] = useState('2.25');
+  const [plasticBardanaPerBagInput, setPlasticBardanaPerBagInput] = useState('1.25');
+  const [mazdooriPerBagInput, setMazdooriPerBagInput] = useState('0.5');
   const [nextHawalaInput, setNextHawalaInput] = useState('1');
   const [language, setLanguage] = useState<'en' | 'ur' | 'bilingual'>('en');
   const [slipHeader, setSlipHeader] = useState('');
@@ -69,6 +71,8 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
       setSettings(s);
       setMaundKgInput(String(s.maundKg));
       setBardanaPerBagInput(((s.bardanaGramsPerBag ?? 2250) / 1000).toString());
+      setPlasticBardanaPerBagInput(((s.plasticBardanaGramsPerBag ?? 1250) / 1000).toString());
+      setMazdooriPerBagInput(((s.mazdooriGramsPerBag ?? 500) / 1000).toString());
       setNextHawalaInput(String(s.nextHawalaNumber ?? 1));
       setLanguage(s.language);
       setSlipHeader(s.slipHeader || '');
@@ -96,12 +100,16 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
       return;
     }
     const parsedBardanaKg = parseFloat(bardanaPerBagInput || '2.25');
+    const parsedPlasticKg = parseFloat(plasticBardanaPerBagInput || '1.25');
+    const parsedMazdooriKg = parseFloat(mazdooriPerBagInput || '0.5');
     const parsedHawala = parseInt(nextHawalaInput || '1', 10);
     setSaving(true);
     try {
       const updated = await commissionDb.saveCommissionSettings(businessId, {
         maundKg: parsedMaund,
         bardanaGramsPerBag: isNaN(parsedBardanaKg) ? 2250 : Math.max(0, Math.round(parsedBardanaKg * 1000)),
+        plasticBardanaGramsPerBag: isNaN(parsedPlasticKg) ? 1250 : Math.max(0, Math.round(parsedPlasticKg * 1000)),
+        mazdooriGramsPerBag: isNaN(parsedMazdooriKg) ? 500 : Math.max(0, Math.round(parsedMazdooriKg * 1000)),
         nextHawalaNumber: isNaN(parsedHawala) ? 1 : Math.max(1, parsedHawala),
         language,
         slipHeader: slipHeader.trim(),
@@ -217,11 +225,31 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Input
-                label="Bardana Kaat / Bag (kg)"
+                label="Jute Bardana / Bag (kg)"
                 value={bardanaPerBagInput}
                 onChangeText={setBardanaPerBagInput}
                 keyboardType="numeric"
                 placeholder="2.25"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Plastic Bardana / Bag (kg)"
+                value={plasticBardanaPerBagInput}
+                onChangeText={setPlasticBardanaPerBagInput}
+                keyboardType="numeric"
+                placeholder="1.25"
+              />
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Mazdoori / Chungi / Bag (kg)"
+                value={mazdooriPerBagInput}
+                onChangeText={setMazdooriPerBagInput}
+                keyboardType="numeric"
+                placeholder="0.5"
               />
             </View>
             <View style={{ flex: 1 }}>

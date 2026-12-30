@@ -147,7 +147,7 @@ export function SlipPreviewModal({
                   {copyType === 'buyer' ? `Customer: ${sale.buyerName} ${sale.buyerPhone || ''}` : `Farmer: ${sale.farmerName}`}
                 </Text>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, marginTop: 4 }}>
-                  Jins Maal: {sale.productName} ({sale.gradeName}) · Tadaad Bori: {sale.bagCount || 0}
+                  Jins Maal: {sale.productName} ({sale.gradeName}) · Tadaad Bori: {sale.bagCount || 0} ({sale.bagType === 'plastic' ? 'Plastic / Tora' : 'Jute Bori'})
                 </Text>
                 <Text style={{ fontSize: 12, color: theme.textSecondary }}>
                   Kaanta: {((sale.kaantaGrams || sale.weightGrams) / 1000).toLocaleString('en-PK')} kg · Bardana: {((sale.bardanaGrams || 0) / 1000).toLocaleString('en-PK')} kg · Mazdoori: {((sale.mazdooriGrams || 0) / 1000).toLocaleString('en-PK')} kg · Kaat: {((sale.kaatGrams || 0) / 1000).toLocaleString('en-PK')} kg
@@ -165,9 +165,9 @@ export function SlipPreviewModal({
                       {c.name}: {copyType === 'farmer' ? '-' : '+'}{formatPaisa(c.amountPaisa)}
                     </Text>
                   ))}
-                {copyType === 'buyer' && (sale.extraChargePaisa || 0) > 0 && (
+                {copyType === 'buyer' && (sale.extraChargePaisa || 0) !== 0 && (
                   <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                    {sale.extraChargeLabel || 'Extra Charges'}: +{formatPaisa(sale.extraChargePaisa || 0)}
+                    {sale.extraChargeLabel || 'Extra Adjustment'}: {(sale.extraChargePaisa || 0) < 0 ? '-' : '+'}{formatPaisa(Math.abs(sale.extraChargePaisa || 0))}
                   </Text>
                 )}
                 <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary, marginTop: 6 }}>

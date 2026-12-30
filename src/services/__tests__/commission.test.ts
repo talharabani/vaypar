@@ -141,3 +141,30 @@ test('Customer receipt test case: Kaanta 24,200 - Bardana 736 - Mazdoori 293 = 2
   assert.equal(res.raqamPaisa, toPaisa(1_390_260));
   assert.equal(res.totalPaisa, toPaisa(1_448_187));
 });
+
+test('Example 2 (Paddy 1509): 180 jute bags => Bardana 405kg (plastic 225kg), Mazdoori default 90kg (editable 142kg) => Baqaya 11,203kg', () => {
+  const {
+    calculateDefaultBardanaGrams,
+    calculateDefaultMazdooriGrams,
+    calculateParchiBreakdown,
+  } = require('../commissionMath.ts') as typeof import('../commissionMath');
+
+  assert.equal(calculateDefaultBardanaGrams(180, 2250), 405_000);
+  assert.equal(calculateDefaultBardanaGrams(180, 1250), 225_000);
+  assert.equal(calculateDefaultMazdooriGrams(180, 500), 90_000);
+
+  const res = calculateParchiBreakdown({
+    kaantaGrams: 11_750 * 1000,
+    bardanaGrams: 405 * 1000,
+    mazdooriGrams: 142 * 1000,
+    kaatGrams: 0,
+    ratePerManPaisa: toPaisa(4149.335),
+    extraChargesPaisa: -toPaisa(200),
+    maundKg: 40,
+  });
+
+  assert.equal(res.baqayaGrams, 11_203 * 1000);
+  assert.equal(res.saafiMaunds, 280);
+  assert.equal(res.saafiKg, 3);
+  assert.equal(res.totalPaisa, res.raqamPaisa - toPaisa(200));
+});

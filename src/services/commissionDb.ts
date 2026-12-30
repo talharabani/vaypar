@@ -1,6 +1,6 @@
 import { getDB } from './sqlite';
 import { calculateSaleBreakdown, MANDI_COMMODITY_TEMPLATES, toPaisa } from './commissionMath';
-import type { ChargeCalcMode, ChargeInput, ChargePayer, RateUnit, TrackingMode } from './commissionMath';
+import type { BagType, ChargeCalcMode, ChargeInput, ChargePayer, RateUnit, TrackingMode } from './commissionMath';
 
 export type PartyRole = 'buyer' | 'farmer' | 'aarhti' | 'both';
 export type LotOwnership = 'own' | 'commission';
@@ -57,6 +57,7 @@ export interface CommissionLot {
   trackingMode: TrackingMode;
   grossGrams: number;
   bagCount: number;
+  bagType?: BagType;
   bardanaDeductionGrams: number;
   mazdooriDeductionGrams?: number;
   kattDeductionGrams: number;
@@ -107,6 +108,8 @@ export interface CommissionSettings {
   nextPaymentNumber: number;
   nextSettlementNumber: number;
   bardanaGramsPerBag: number;
+  plasticBardanaGramsPerBag: number;
+  mazdooriGramsPerBag: number;
   nextHawalaNumber: number;
   roundingRule: string;
   lastUpdated: string;
@@ -162,6 +165,8 @@ export async function initCommissionTables(): Promise<void> {
       nextPaymentNumber INTEGER NOT NULL DEFAULT 1,
       nextSettlementNumber INTEGER NOT NULL DEFAULT 1,
       bardanaGramsPerBag INTEGER NOT NULL DEFAULT 2250,
+      plasticBardanaGramsPerBag INTEGER NOT NULL DEFAULT 1250,
+      mazdooriGramsPerBag INTEGER NOT NULL DEFAULT 500,
       nextHawalaNumber INTEGER NOT NULL DEFAULT 1,
       roundingRule TEXT NOT NULL DEFAULT 'half_up_paisa',
       lastUpdated TEXT
@@ -372,6 +377,12 @@ export async function initCommissionTables(): Promise<void> {
     if (!setCols.some((c) => c.name === 'bardanaGramsPerBag')) {
       await db.execAsync('ALTER TABLE commission_settings ADD COLUMN bardanaGramsPerBag INTEGER NOT NULL DEFAULT 2250;');
     }
+    if (!setCols.some((c) => c.name === 'plasticBardanaGramsPerBag')) {
+      await db.execAsync('ALTER TABLE commission_settings ADD COLUMN plasticBardanaGramsPerBag INTEGER NOT NULL DEFAULT 1250;');
+    }
+    if (!setCols.some((c) => c.name === 'mazdooriGramsPerBag')) {
+      await db.execAsync('ALTER TABLE commission_settings ADD COLUMN mazdooriGramsPerBag INTEGER NOT NULL DEFAULT 500;');
+    }
     if (!setCols.some((c) => c.name === 'nextHawalaNumber')) {
       await db.execAsync('ALTER TABLE commission_settings ADD COLUMN nextHawalaNumber INTEGER NOT NULL DEFAULT 1;');
     }
@@ -389,11 +400,15 @@ export async function initCommissionTables(): Promise<void> {
     if (!lotCols.some((c) => c.name === 'mazdooriDeductionGrams')) {
       await db.execAsync('ALTER TABLE commission_lots ADD COLUMN mazdooriDeductionGrams INTEGER NOT NULL DEFAULT 0;');
     }
+    if (!lotCols.some((c) => c.name === 'bagType')) {
+      await db.execAsync("ALTER TABLE commission_lots ADD COLUMN bagType TEXT NOT NULL DEFAULT 'jute';");
+    }
     const saleCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_sales)');
     const saleAddCols: Array<[string, string]> = [
       ['hawalaNumber', "TEXT DEFAULT ''"],
       ['buyerPhone', "TEXT DEFAULT ''"],
       ['bagCount', 'INTEGER DEFAULT 0'],
+      ['bagType', "TEXT NOT NULL DEFAULT 'jute'"],
       ['kaantaGrams', 'INTEGER DEFAULT 0'],
       ['bardanaGrams', 'INTEGER DEFAULT 0'],
       ['mazdooriGrams', 'INTEGER DEFAULT 0'],
@@ -428,14 +443,14 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
         businessId, maundKg, language, slipHeader, slipFooter, slipLogoUri,
         stockInPrefix, salePrefix, paymentPrefix, settlementPrefix,
         nextStockInNumber, nextSaleNumber, nextPaymentNumber, nextSettlementNumber,
-        bardanaGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
-      ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 2250, 1, 'half_up_paisa', ?)`,
+        bardanaGramsPerBag, plasticBardanaGramsPerBag, mazdooriGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
+      ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 2250, 1250, 500, 1, 'half_up_paisa', ?)`,
       [businessId, now]
     );
   }
 
-  // Ensure the 4 required commodities (Peeli Makai, Wax Makai, Dhaan, Gandum) exist separately.
-  // Map any legacy generic "Makai" item to "Peeli Makai" without deleting old data.
+  // Ensure the 7 required commodities (Maize 2 types, Paddy 4 varieties, Wheat) exist separately.
+  // Map any legacy generic "Makai" to "Peeli Makai", and any generic "Dhaan" / "Dhaan/Munji" to "Munji / Dhaan 1509".
   const existingProds = await db.getAllAsync<{ id: string; name: string }>(
     'SELECT id, name FROM commission_products WHERE businessId = ?',
     [businessId]
@@ -446,24 +461,29 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
       (p) => p.name.toLowerCase() === 'makai' || p.name.toLowerCase().includes('maize (makai')
     );
     if (legacyMakai) {
-      await db.runAsync(
-        'UPDATE commission_products SET name = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
-        ['Peeli Makai', now, legacyMakai.id, businessId]
-      );
-      await db.runAsync(
-        'UPDATE commission_lots SET productName = ? WHERE productId = ? AND businessId = ?',
-        ['Peeli Makai', legacyMakai.id, businessId]
-      );
-      await db.runAsync(
-        'UPDATE commission_sales SET productName = ? WHERE productId = ? AND businessId = ?',
-        ['Peeli Makai', legacyMakai.id, businessId]
-      );
+      await db.runAsync('UPDATE commission_products SET name = ?, lastUpdated = ? WHERE id = ? AND businessId = ?', ['Peeli Makai', now, legacyMakai.id, businessId]);
+      await db.runAsync('UPDATE commission_lots SET productName = ? WHERE productId = ? AND businessId = ?', ['Peeli Makai', legacyMakai.id, businessId]);
+      await db.runAsync('UPDATE commission_sales SET productName = ? WHERE productId = ? AND businessId = ?', ['Peeli Makai', legacyMakai.id, businessId]);
+    }
+  }
+  const has1509 = existingProds.some((p) => p.name.toLowerCase() === 'munji / dhaan 1509');
+  if (!has1509) {
+    const legacyDhaan = existingProds.find(
+      (p) => p.name.toLowerCase() === 'dhaan' || p.name.toLowerCase() === 'dhaan/munji' || p.name.toLowerCase() === 'munji'
+    );
+    if (legacyDhaan) {
+      await db.runAsync('UPDATE commission_products SET name = ?, lastUpdated = ? WHERE id = ? AND businessId = ?', ['Munji / Dhaan 1509', now, legacyDhaan.id, businessId]);
+      await db.runAsync('UPDATE commission_lots SET productName = ? WHERE productId = ? AND businessId = ?', ['Munji / Dhaan 1509', legacyDhaan.id, businessId]);
+      await db.runAsync('UPDATE commission_sales SET productName = ? WHERE productId = ? AND businessId = ?', ['Munji / Dhaan 1509', legacyDhaan.id, businessId]);
     }
   }
   const requiredCommodities: Array<[string, number]> = [
     ['Peeli Makai', 240000],
     ['Wax Makai', 260000],
-    ['Dhaan', 450000],
+    ['Munji / Dhaan 1509', 415000],
+    ['Munji / Dhaan Eri-6 (IRRI-6)', 340000],
+    ['Munji / Dhaan Supri Desi', 380000],
+    ['Munji / Dhaan Supri Hybrid', 360000],
     ['Gandum', 390000],
   ];
   const afterProds = await db.getAllAsync<{ name: string }>(
@@ -558,6 +578,8 @@ export async function saveCommissionSettings(
     businessId,
     maundKg: Math.max(1, Math.round(updates.maundKg ?? current.maundKg)),
     bardanaGramsPerBag: Math.max(0, Math.round(updates.bardanaGramsPerBag ?? current.bardanaGramsPerBag ?? 2250)),
+    plasticBardanaGramsPerBag: Math.max(0, Math.round(updates.plasticBardanaGramsPerBag ?? current.plasticBardanaGramsPerBag ?? 1250)),
+    mazdooriGramsPerBag: Math.max(0, Math.round(updates.mazdooriGramsPerBag ?? current.mazdooriGramsPerBag ?? 500)),
     nextHawalaNumber: Math.max(1, Math.round(updates.nextHawalaNumber ?? current.nextHawalaNumber ?? 1)),
     lastUpdated: now,
   };
@@ -567,7 +589,7 @@ export async function saveCommissionSettings(
       maundKg = ?, language = ?, slipHeader = ?, slipFooter = ?, slipLogoUri = ?,
       stockInPrefix = ?, salePrefix = ?, paymentPrefix = ?, settlementPrefix = ?,
       nextStockInNumber = ?, nextSaleNumber = ?, nextPaymentNumber = ?, nextSettlementNumber = ?,
-      bardanaGramsPerBag = ?, nextHawalaNumber = ?, roundingRule = ?, lastUpdated = ?
+      bardanaGramsPerBag = ?, plasticBardanaGramsPerBag = ?, mazdooriGramsPerBag = ?, nextHawalaNumber = ?, roundingRule = ?, lastUpdated = ?
      WHERE businessId = ?`,
     [
       merged.maundKg,
@@ -584,6 +606,8 @@ export async function saveCommissionSettings(
       merged.nextPaymentNumber,
       merged.nextSettlementNumber,
       merged.bardanaGramsPerBag,
+      merged.plasticBardanaGramsPerBag,
+      merged.mazdooriGramsPerBag,
       merged.nextHawalaNumber,
       merged.roundingRule,
       merged.lastUpdated,
@@ -1237,6 +1261,7 @@ export interface CommissionSale {
   buyerName: string;
   buyerPhone?: string;
   bagCount?: number;
+  bagType?: BagType;
   kaantaGrams?: number;
   bardanaGrams?: number;
   mazdooriGrams?: number;
@@ -1451,6 +1476,7 @@ export async function createSale(
     buyerId: string;
     weightGrams: number;
     bagCount?: number;
+    bagType?: BagType;
     kaantaGrams?: number;
     bardanaGrams?: number;
     mazdooriGrams?: number;
@@ -1493,7 +1519,7 @@ export async function createSale(
   });
 
   const paidAmountPaisa = Math.max(0, Math.round(input.paidAmountPaisa));
-  const extraChargePaisa = Math.max(0, Math.round(input.extraChargePaisa ?? 0));
+  const extraChargePaisa = Math.round(input.extraChargePaisa ?? 0);
   const buyerTotalWithExtra = breakdown.buyerTotalPaisa + extraChargePaisa;
   const balancePaisa = buyerTotalWithExtra - paidAmountPaisa;
   const isConsignment = lot.ownership === 'commission';
@@ -1529,9 +1555,9 @@ export async function createSale(
       weightGrams, maundKgSnapshot, ratePaisa, rateUnit, grossAmountPaisa,
       buyerChargesPaisa, farmerChargesPaisa, shopChargesPaisa, buyerTotalPaisa, farmerNetPaisa,
       commissionIncomePaisa, paidAmountPaisa, balancePaisa, paymentMethod, notes,
-      bagCount, kaantaGrams, bardanaGrams, mazdooriGrams, kaatGrams, extraChargeLabel, extraChargePaisa,
+      bagCount, bagType, kaantaGrams, bardanaGrams, mazdooriGrams, kaatGrams, extraChargeLabel, extraChargePaisa,
       reversed, createdBy, createdAt, lastUpdated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     [
       saleId,
       businessId,
@@ -1566,6 +1592,7 @@ export async function createSale(
       input.paymentMethod,
       (input.notes ?? '').trim(),
       soldBags,
+      input.bagType || 'jute',
       Math.max(0, Math.round(input.kaantaGrams ?? weightGrams)),
       Math.max(0, Math.round(input.bardanaGrams ?? 0)),
       Math.max(0, Math.round(input.mazdooriGrams ?? 0)),
@@ -1696,6 +1723,7 @@ export async function createSale(
     buyerName: buyer.name,
     buyerPhone: buyer.phone || '',
     bagCount: soldBags,
+    bagType: input.bagType || 'jute',
     kaantaGrams: Math.max(0, Math.round(input.kaantaGrams ?? weightGrams)),
     bardanaGrams: Math.max(0, Math.round(input.bardanaGrams ?? 0)),
     mazdooriGrams: Math.max(0, Math.round(input.mazdooriGrams ?? 0)),

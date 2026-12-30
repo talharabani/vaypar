@@ -115,7 +115,7 @@ export function generateBuyerSaleSlipHTML(
       <div><strong>${isRtl ? 'محترم جناب:' : 'Customer:'}</strong> ${escapeHtml(sale.buyerName)}</div>
       <div><strong>${isRtl ? 'فون:' : 'Phone:'}</strong> ${escapeHtml(sale.buyerPhone || '-')}</div>
       <div><strong>${isRtl ? 'جنس مال:' : 'Jins Maal:'}</strong> ${escapeHtml(sale.productName)} (${escapeHtml(sale.gradeName)})</div>
-      <div><strong>${isRtl ? 'تعداد بوری:' : 'Tadaad Bori:'}</strong> ${sale.bagCount || 0}</div>
+      <div><strong>${isRtl ? 'تعداد بوری:' : 'Tadaad Bori:'}</strong> ${sale.bagCount || 0} (${sale.bagType === 'plastic' ? 'Plastic / Tora' : 'Jute Bori'})</div>
     </div>
 
     <table>
@@ -133,7 +133,7 @@ export function generateBuyerSaleSlipHTML(
     <div class="totals">
       <div class="totals-row"><span>${isRtl ? 'رقم (Raqam)' : 'Raqam'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
       ${chargeRows}
-      ${(sale.extraChargePaisa || 0) > 0 ? `<div class="totals-row"><span>${escapeHtml(sale.extraChargeLabel || 'Extra Charges')}</span><span>${formatPaisa(sale.extraChargePaisa || 0)}</span></div>` : ''}
+      ${(sale.extraChargePaisa || 0) !== 0 ? `<div class="totals-row"><span>${escapeHtml(sale.extraChargeLabel || 'Extra Adjustment')}</span><span>${(sale.extraChargePaisa || 0) < 0 ? `- ${formatPaisa(Math.abs(sale.extraChargePaisa || 0))}` : formatPaisa(sale.extraChargePaisa || 0)}</span></div>` : ''}
       <div class="totals-row grand"><span>${isRtl ? 'کل رقم' : 'Total'}</span><span>${formatPaisa(sale.buyerTotalPaisa)}</span></div>
       <div class="totals-row"><span>${isRtl ? 'وصول شدہ' : 'Paid'} (${escapeHtml(sale.paymentMethod)})</span><span>${formatPaisa(sale.paidAmountPaisa)}</span></div>
       <div class="totals-row"><strong>${isRtl ? 'بقایا (لینا)' : 'Remaining Balance'}</strong><strong>${formatPaisa(sale.balancePaisa)}</strong></div>
@@ -346,7 +346,7 @@ export function generateAarhatThermalSlipText(
   if (copyType === 'buyer' && sale.buyerPhone) lines.push(`Phone: ${sale.buyerPhone}`);
   lines.push('--------------------------------');
   lines.push(`Jins: ${sale.productName} (${sale.gradeName})`);
-  if (sale.bagCount) lines.push(`Bori: ${sale.bagCount}`);
+  if (sale.bagCount) lines.push(`Bori: ${sale.bagCount} (${sale.bagType === 'plastic' ? 'Plastic' : 'Jute'})`);
   lines.push(`Kaanta:   ${((sale.kaantaGrams || sale.weightGrams) / 1000)} kg`);
   lines.push(`Bardana:  ${((sale.bardanaGrams || 0) / 1000)} kg`);
   lines.push(`Mazdoori: ${((sale.mazdooriGrams || 0) / 1000)} kg`);
@@ -358,8 +358,8 @@ export function generateAarhatThermalSlipText(
   for (const ch of relevantCharges) {
     lines.push(`${ch.name}: ${copyType === 'farmer' ? '-' : '+'}${formatPaisa(ch.amountPaisa)}`);
   }
-  if (copyType === 'buyer' && (sale.extraChargePaisa || 0) > 0) {
-    lines.push(`${sale.extraChargeLabel || 'Extra'}: +${formatPaisa(sale.extraChargePaisa || 0)}`);
+  if (copyType === 'buyer' && (sale.extraChargePaisa || 0) !== 0) {
+    lines.push(`${sale.extraChargeLabel || 'Extra'}: ${(sale.extraChargePaisa || 0) < 0 ? '-' : '+'}${formatPaisa(Math.abs(sale.extraChargePaisa || 0))}`);
   }
   lines.push('--------------------------------');
   if (copyType === 'buyer') {

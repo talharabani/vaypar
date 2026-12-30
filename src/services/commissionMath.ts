@@ -216,9 +216,16 @@ export interface ParchiCalculationResult {
   totalPaisa: number;
 }
 
+export type BagType = 'jute' | 'plastic';
+
 export function calculateDefaultBardanaGrams(bags: number, bardanaGramsPerBag = 2250): number {
   if (!Number.isFinite(bags) || bags <= 0) return 0;
   return Math.round(bags * bardanaGramsPerBag);
+}
+
+export function calculateDefaultMazdooriGrams(bags: number, mazdooriGramsPerBag = 500): number {
+  if (!Number.isFinite(bags) || bags <= 0) return 0;
+  return Math.round(bags * mazdooriGramsPerBag);
 }
 
 export function calculateParchiBreakdown(input: ParchiCalculationInput): ParchiCalculationResult {
@@ -228,10 +235,14 @@ export function calculateParchiBreakdown(input: ParchiCalculationInput): ParchiC
   const mazdooriGrams = Math.max(0, Math.round(input.mazdooriGrams));
   const kaatGrams = Math.max(0, Math.round(input.kaatGrams));
 
-  const baqayaGrams = Math.max(0, kaantaGrams - bardanaGrams - mazdooriGrams - kaatGrams);
+  // Step 1: Kaanta Wazan - Bardana Kaat = remaining weight
+  const remainingAfterBardana = Math.max(0, kaantaGrams - bardanaGrams);
+  // Step 2 & 3: Baqaya Wazan = remaining - Mazdoori - Kaat
+  const baqayaGrams = Math.max(0, remainingAfterBardana - mazdooriGrams - kaatGrams);
   const { maunds, kg } = fromGrams(baqayaGrams, maundKg);
   const raqamPaisa = calculateGrossAmountPaisa(baqayaGrams, Math.round(input.ratePerManPaisa), 'maund', maundKg);
-  const extraChargesPaisa = Math.max(0, Math.round(input.extraChargesPaisa ?? 0));
+  // Extra adjustment can be positive (+ commission/expenses) or negative (- deduction e.g. -200)
+  const extraChargesPaisa = Math.round(input.extraChargesPaisa ?? 0);
 
   return {
     kaantaGrams,
