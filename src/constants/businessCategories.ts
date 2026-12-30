@@ -488,10 +488,9 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
     dashboardWidgets: ['sales_today', 'credit_outstanding', 'stock_value', 'net_profit'],
     navTabs: [
       'index',
-      'bills',
+      'commission-pos',
       'commission-lots',
       'commission-khata',
-      'revenue',
       'commission-reports',
       'expenses',
       'staff',

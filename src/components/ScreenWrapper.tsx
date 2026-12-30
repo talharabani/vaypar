@@ -165,6 +165,10 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
                   shadowRadius: 4,
                 }}
                 onPress={() => {
+                  if (categoryId === 'commission_shop') {
+                    router.push('/commission/lots?action=addStock' as any);
+                    return;
+                  }
                   router.push('/products?action=add' as any);
                 }}
                 activeOpacity={0.85}

@@ -41,7 +41,7 @@ import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
 
-type SubSection = 'stock' | 'lots' | 'parties';
+type SubSection = 'lots' | 'parties';
 
 export function LotsAndProductsTab({
   businessId,
@@ -64,7 +64,7 @@ export function LotsAndProductsTab({
   const maundKg = settings.maundKg || 40;
   const activeGrades = grades.filter((g) => g.active === 1);
 
-  const [section, setSection] = useState<SubSection>('stock');
+  const [section, setSection] = useState<SubSection>('lots');
   const [loading, setLoading] = useState(true);
   const [lots, setLots] = useState<CommissionLot[]>([]);
   const [products, setProducts] = useState<CommissionProduct[]>([]);
@@ -148,9 +148,9 @@ export function LotsAndProductsTab({
   }, [loadData]);
 
   useEffect(() => {
-    if (initialAction === 'addProduct' && !loading) {
-      setSection('stock');
-      openProductModal();
+    if ((initialAction === 'addStock' || initialAction === 'addProduct') && !loading) {
+      setSection('lots');
+      openLotModal();
     }
   }, [initialAction, loading]);
 
@@ -389,7 +389,7 @@ export function LotsAndProductsTab({
       {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={styles.pillRow}>
-          {(['stock', 'lots', 'parties'] as SubSection[]).map((sec) => (
+          {(['lots', 'parties'] as SubSection[]).map((sec) => (
             <TouchableOpacity
               key={sec}
               onPress={() => setSection(sec)}
@@ -402,98 +402,50 @@ export function LotsAndProductsTab({
               ]}
             >
               <Text style={{ color: section === sec ? '#FFF' : theme.text, fontWeight: '700', fontSize: 13 }}>
-                {sec === 'stock'
-                  ? `Stock (${storeProducts.length})`
-                  : sec === 'lots'
-                    ? `Consignment Lots (${lots.length})`
-                    : `Khata Parties (${parties.length})`}
+                {sec === 'lots'
+                  ? `Stock / Maal (${lots.length} lots)`
+                  : `Khata Parties (${parties.length})`}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
         <View style={styles.actionBtns}>
           <Button title="Parchi / Sale" size="small" variant="outline" onPress={() => router.push('/commission' as any)} />
-          <Button title="+ Add New Stock" size="small" onPress={() => router.push('/products?action=add' as any)} />
-          <Button title="+ Stock-In Lot" size="small" variant="outline" onPress={openLotModal} />
+          <Button title="+ Add Stock" size="small" onPress={openLotModal} />
           <Button title="+ Party" size="small" variant="outline" onPress={() => openPartyModal()} />
         </View>
       </View>
 
       {loading ? (
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
-      ) : section === 'stock' ? (
-        <View style={{ gap: 10 }}>
-          {storeProducts.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <Ionicons name="cube-outline" size={38} color={theme.textMuted} />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No Stock Added Yet</Text>
-              <Text style={{ color: theme.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 4 }}>
-                Tap "+ Add New Stock" to add Wheat, Maize, Rice, or Bags with unit (Maund, Kg, Ton, or Qty). It will immediately be available in POS.
-              </Text>
-              <Button title="+ Add New Stock" onPress={() => router.push('/products?action=add' as any)} style={{ marginTop: 12 }} />
-            </Card>
-          ) : (
-            <View style={[styles.lotList, isDesktop && styles.lotListDesktop]}>
-              {storeProducts.map((sp) => (
-                <Card key={sp.id} style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}>
-                  <View style={styles.lotHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>{sp.name}</Text>
-                      <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-                        {sp.category || 'General'} · Unit: {(sp.unit || 'pcs').toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: sp.quantity > (sp.lowStockThreshold || 0) ? theme.success : theme.danger }}>
-                        {sp.quantity} {sp.unit || 'pcs'}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary }}>
-                        Sale: Rs {sp.price.toLocaleString('en-PK')}
-                      </Text>
-                    </View>
-                  </View>
-                </Card>
-              ))}
-            </View>
-          )}
-        </View>
       ) : section === 'lots' ? (
         <View style={{ gap: 14 }}>
-          {stockSummary.length > 0 && (
-            <Card style={styles.card}>
-              <Text style={[styles.sectionHeading, { color: theme.text }]}>Available Inventory by Product & Grade</Text>
-              <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
-                {stockSummary.map((s) => {
-                  const prod = products.find((p) => p.id === s.productId);
-                  return (
-                    <View
-                      key={`${s.productId}_${s.gradeName}`}
-                      style={[
-                        styles.summaryTile,
-                        {
-                          borderColor: s.isLowStock ? theme.danger : theme.border,
-                          backgroundColor: s.isLowStock ? theme.danger + '10' : theme.background,
-                        },
-                      ]}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>
-                          {s.productName} · Grade {s.gradeName}
-                        </Text>
-                        {s.isLowStock && <Text style={{ fontSize: 10, fontWeight: '800', color: theme.danger }}>LOW STOCK</Text>}
-                      </View>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: theme.primary, marginTop: 4 }}>
-                        {formatLotMeasure(s.totalRemainingGrams, prod?.trackingMode)}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
-                        {s.lotCount} active lot{s.lotCount === 1 ? '' : 's'}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </Card>
-          )}
+          {/* Separate Stock per Commodity (Kg, Bags, Man) */}
+          <Card style={styles.card}>
+            <Text style={[styles.sectionHeading, { color: theme.text }]}>Stock by Commodity (Jins Maal)</Text>
+            <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
+              {products.map((prod) => {
+                const prodLots = lots.filter((l) => l.productId === prod.id && l.remainingGrams > 0);
+                const totalGrams = prodLots.reduce((sum, l) => sum + l.remainingGrams, 0);
+                const totalBags = prodLots.reduce((sum, l) => sum + (l.bagCount || 0), 0);
+                const { maunds, kg } = fromGrams(totalGrams, maundKg);
+                return (
+                  <View
+                    key={prod.id}
+                    style={[styles.summaryTile, { borderColor: theme.border, backgroundColor: theme.background }]}
+                  >
+                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>{prod.name}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: totalGrams > 0 ? theme.primary : theme.textMuted, marginTop: 4 }}>
+                      {(totalGrams / 1000).toLocaleString('en-PK')} kg · {totalBags} bags
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                      {maunds} Man {kg} Kg · Rate: {formatPaisa(prod.ratePaisa)}/{prod.rateUnit}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </Card>
 
           <View style={styles.pillRow}>
             {(['all', 'commission', 'own'] as const).map((f) => (

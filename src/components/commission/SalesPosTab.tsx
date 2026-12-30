@@ -94,6 +94,11 @@ export function SalesPosTab({
   const [notes, setNotes] = useState('');
   const [showCharges, setShowCharges] = useState(false);
 
+  // Quick inline New Customer
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [quickCustName, setQuickCustName] = useState('');
+  const [quickCustPhone, setQuickCustPhone] = useState('');
+
   const [saleCharges, setSaleCharges] = useState<
     Array<ChargeInput & { rateText: string; enabled: boolean }>
   >([]);
@@ -232,6 +237,28 @@ export function SalesPosTab({
   const buyerTotalWithExtra = breakdown.buyerTotalPaisa + extraChargesPaisa;
   const exceedsStock = selectedLot ? parchi.baqayaGrams > selectedLot.remainingGrams : false;
 
+  const handleQuickAddCustomer = async () => {
+    if (!quickCustName.trim()) {
+      Alert.alert('Required', 'Customer name is required.');
+      return;
+    }
+    try {
+      const created = await commissionDb.upsertParty(businessId, {
+        name: quickCustName.trim(),
+        phone: quickCustPhone.trim(),
+        role: 'buyer',
+        openingBalancePaisa: 0,
+      });
+      setBuyers((prev) => [...prev, created]);
+      setSelectedBuyerId(created.id);
+      setQuickCustName('');
+      setQuickCustPhone('');
+      setQuickCustOpen(false);
+    } catch {
+      Alert.alert('Error', 'Could not add customer.');
+    }
+  };
+
   const handleSaveSale = async () => {
     if (!selectedBuyerId) {
       Alert.alert('Select Customer', 'Please select a customer first.');
@@ -333,7 +360,27 @@ export function SalesPosTab({
             </View>
 
             {/* Customer Name & Phone */}
-            <Text style={[styles.label, { color: theme.textSecondary }]}>{t('Customer Name & Phone')}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={[styles.label, { color: theme.textSecondary, marginBottom: 0 }]}>{t('Customer Name & Phone')}</Text>
+              <TouchableOpacity onPress={() => setQuickCustOpen(!quickCustOpen)}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: theme.primary }}>
+                  {quickCustOpen ? 'Close' : '+ New Customer'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {quickCustOpen && (
+              <View style={[styles.calcHighlight, { backgroundColor: theme.background, borderColor: theme.primary, marginBottom: 10 }]}>
+                <View style={styles.twoCol}>
+                  <View style={{ flex: 1 }}>
+                    <Input label="Customer Name" value={quickCustName} onChangeText={setQuickCustName} placeholder="e.g. Zia ur Rehman" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input label="Phone Number" value={quickCustPhone} onChangeText={setQuickCustPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
+                  </View>
+                </View>
+                <Button title="Save & Select Customer" size="small" onPress={handleQuickAddCustomer} />
+              </View>
+            )}
             <TextInput
               style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
               placeholder="Search customer by name or phone..."
