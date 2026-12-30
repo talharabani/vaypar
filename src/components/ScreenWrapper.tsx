@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle, useWindowDimensions } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { useBusinessCategory } from '../context/BusinessContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useNotificationContext } from '../context/NotificationContext';
 import { useTheme } from '../hooks/use-theme';
 import { CommandPalette } from './CommandPalette';
@@ -30,6 +31,7 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
   const isMobile = width < 768;
   const { user } = useAuth();
   const { categoryId } = useBusinessCategory();
+  const { lang, toggleLang, t } = useLanguage();
   const { unreadCount } = useNotificationContext();
   const [paletteVisible, setPaletteVisible] = useState(false);
   const [notifVisible, setNotifVisible] = useState(false);
@@ -90,7 +92,25 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
               } as any}
             >
               <Ionicons name="search-outline" size={15} color="#888E9B" />
-              <Text style={{ color: '#888E9B', fontSize: 13, flex: 1 }}>Search here</Text>
+              <Text style={{ color: '#888E9B', fontSize: 13, flex: 1 }}>{t('Search here')}</Text>
+            </TouchableOpacity>
+
+            {/* Quick Language Switcher (EN / Roman Urdu) */}
+            <TouchableOpacity
+              onPress={toggleLang}
+              activeOpacity={0.8}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                borderRadius: 18,
+                backgroundColor: lang === 'roman_ur' ? theme.primary : theme.backgroundSelected,
+                borderWidth: 1,
+                borderColor: lang === 'roman_ur' ? theme.primary : theme.border,
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '800', color: lang === 'roman_ur' ? '#FFFFFF' : theme.text }}>
+                {lang === 'roman_ur' ? 'Roman Urdu' : 'EN / Roman'}
+              </Text>
             </TouchableOpacity>
 
             {/* Notifications button */}
@@ -150,7 +170,7 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
                 activeOpacity={0.85}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12.5 }}>
-                  {categoryId === 'commission_shop' ? 'Add New Stock' : 'Add New Product'}
+                  {categoryId === 'commission_shop' ? t('Add New Stock') : t('Add New Product')}
                 </Text>
                 <Ionicons name="add-circle" size={16} color="#FFFFFF" />
               </TouchableOpacity>

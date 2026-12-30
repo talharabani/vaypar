@@ -3,16 +3,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    Alert,
-    Linking,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -20,17 +20,17 @@ import { CommissionSettingsPanel } from '../components/commission/CommissionSett
 import { Input } from '../components/Input';
 import { LogoUploader } from '../components/LogoUploader';
 import ScreenWrapper from '../components/ScreenWrapper';
-import { BUSINESS_CATEGORIES, BusinessCategoryId, CATEGORY_GROUPS } from '../constants/businessCategories';
+import { BUSINESS_CATEGORIES, CATEGORY_GROUPS } from '../constants/businessCategories';
 import { useAuth } from '../context/AuthContext';
 import { useBusinessCategory } from '../context/BusinessContext';
 import { useDatabase } from '../context/DatabaseContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useTheme } from '../hooks/use-theme';
 import * as sqlite from '../services/sqlite';
 import {
-  isSupabaseConfigured,
-  getSupabaseConfig,
   configureSupabase,
+  getSupabaseConfig,
   resetSupabaseConfig
 } from '../services/supabase';
 
@@ -49,10 +49,10 @@ export default function SettingsScreen() {
   const [pinCode, setPinCode] = useState('1234');
   const [pinSaving, setPinSaving] = useState(false);
   const [pinSuccess, setPinSuccess] = useState(false);
-  const { 
-    triggerSync, 
-    syncing, 
-    networkConnected, 
+  const {
+    triggerSync,
+    syncing,
+    networkConnected,
     syncMessage,
     products,
     invoices,
@@ -60,6 +60,7 @@ export default function SettingsScreen() {
   } = useDatabase();
   const theme = useTheme();
   const router = useRouter();
+  const { lang, setLang, t } = useLanguage();
   const { category, categoryId, updateCategory } = useBusinessCategory();
   const { restartTour, replayTour, openChecklist } = useOnboarding();
 
@@ -201,7 +202,7 @@ export default function SettingsScreen() {
     if (getUserPin) {
       getUserPin().then(pin => {
         if (pin) setPinCode(pin);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [products, invoices, expenses, user, loadUnsyncedCounts, getUserPin]);
 
@@ -255,7 +256,7 @@ export default function SettingsScreen() {
     const slug = slugify(businessName || 'my-store');
     const storeUrl = `http://localhost:8082/store/${slug}`;
     const msg = `Hello! 🛒 Browse our products and place your order online:\n\n${storeUrl}\n\n— ${businessName || 'Our Store'}`;
-    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`).catch(() => {});
+    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`).catch(() => { });
   };
 
   const handleManualSync = async () => {
@@ -272,16 +273,16 @@ export default function SettingsScreen() {
       logout();
       return;
     }
-    
+
     Alert.alert(
       'Sign Out',
-      isDemoMode 
+      isDemoMode
         ? 'Sign out will clear local demo business data. Proceed?'
         : 'Are you sure you want to sign out of your business account?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Sign Out', 
+        {
+          text: 'Sign Out',
           style: 'destructive',
           onPress: async () => {
             await logout();
@@ -294,373 +295,404 @@ export default function SettingsScreen() {
   const totalUnsynced = unsyncedCount.products + unsyncedCount.invoices + unsyncedCount.expenses;
 
   return (
-    <ScreenWrapper title="Settings">
-      <ScrollView 
+    <ScreenWrapper title={t('Settings')}>
+      <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-      {/* 1. Account Identity summary */}
-      <Card style={styles.identityCard}>
-        <View style={styles.avatarRow}>
-          <View style={[styles.avatar, { backgroundColor: roleBadgeColor + '20' }]}>
-            <Ionicons
-              name={isOwner ? 'business' : isManager ? 'briefcase' : 'person'}
-              size={28}
-              color={roleBadgeColor}
-            />
-          </View>
-          <View style={styles.identityInfo}>
-            <Text style={[styles.identityEmail, { color: theme.textSecondary }]}>
-              {isDemoMode ? 'Offline Demo Session' : user?.email}
-            </Text>
-            <Text style={[styles.identityRole, { color: theme.text }]}>
-              {user?.name ? user.name : roleLabel} —{' '}
-              <Text style={{ color: roleBadgeColor, fontWeight: '700' }}>{roleLabel}</Text>
-            </Text>
-          </View>
-        </View>
-        {/* Role permission summary badge */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-          {(isOwner || isManager) && (
-            <View style={{ backgroundColor: theme.success + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ color: theme.success, fontSize: 12, fontWeight: '600' }}>✓ Invoicing</Text>
-            </View>
-          )}
-          {(isOwner || isManager) && (
-            <View style={{ backgroundColor: theme.secondary + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ color: theme.secondary, fontSize: 12, fontWeight: '600' }}>✓ Expenses & Reports</Text>
-            </View>
-          )}
-          {isOwner && (
-            <View style={{ backgroundColor: theme.primary + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '600' }}>✓ Staff Management</Text>
-            </View>
-          )}
-          {isOwner && (
-            <View style={{ backgroundColor: theme.warning + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ color: theme.warning, fontSize: 12, fontWeight: '600' }}>✓ Business Settings</Text>
-            </View>
-          )}
-          {isCashier && (
-            <View style={{ backgroundColor: theme.success + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-              <Text style={{ color: theme.success, fontSize: 12, fontWeight: '600' }}>✓ POS Billing Only</Text>
-            </View>
-          )}
-        </View>
-      </Card>
-
-      {/* 2. Business Profile edit form — OWNER ONLY */}
-      {isOwner && (
+        {/* 0. Website Language Switcher */}
         <Card style={styles.sectionCard}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>Business Profile & Customization</Text>
-        <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-          Keep your public storefront, contact info, and tax identity up-to-date.
-        </Text>
-
-        <Input
-          label="Business / Store Name *"
-          placeholder="e.g. Vaypar Pakistan"
-          value={businessName}
-          onChangeText={setBusinessName}
-        />
-
-        {/* Business Logo uploader */}
-        <Text style={{ fontSize: 13, fontWeight: '700', color: theme.textSecondary, marginBottom: 8, marginTop: 4 }}>
-          Business Logo
-        </Text>
-        <LogoUploader
-          value={logoUri}
-          onChange={setLogoUri}
-          initials={(businessName || user?.businessName || 'V').charAt(0).toUpperCase()}
-          size={80}
-          label={logoUri ? 'Tap to change logo' : 'Tap to upload logo'}
-        />
-
-        {/* Owner Information */}
-        <NeumorphicInputMocked
-          label="Owner Name / Contact Person"
-          value={ownerName}
-          onChangeText={setOwnerName}
-          placeholder="e.g. Muhammad Ali"
-        />
-
-        <Input
-          label="Business Helpdesk Phone"
-          placeholder="e.g. +92 300 1234567"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-        />
-
-        <NeumorphicInputMocked
-          label="Business Email Address"
-          value={businessEmail}
-          onChangeText={setBusinessEmail}
-          placeholder="e.g. contact@business.pk"
-          keyboardType="email-address"
-        />
-
-        <Input
-          label="Physical Address"
-          placeholder="e.g. DHA Phase 5, Karachi, Pakistan"
-          value={address}
-          onChangeText={setAddress}
-          multiline
-          numberOfLines={2}
-          style={styles.addressInput}
-        />
-
-        <NeumorphicInputMocked
-          label="Business Description"
-          value={businessDesc}
-          onChangeText={setBusinessDesc}
-          placeholder="Describe your business, services, products..."
-          multiline
-        />
-
-        <NeumorphicInputMocked
-          label="Opening Hours"
-          value={openingHours}
-          onChangeText={setOpeningHours}
-          placeholder="e.g. Mon-Sat: 9:00 AM - 10:00 PM"
-        />
-
-        <NeumorphicInputMocked
-          label="Tax Information (NTN / GST Number)"
-          value={taxInfo}
-          onChangeText={setTaxInfo}
-          placeholder="e.g. NTN: 1234567-8"
-        />
-
-        <NeumorphicInputMocked
-          label="Currency Code"
-          value={currency}
-          onChangeText={setCurrency}
-          placeholder="e.g. PKR"
-        />
-
-        <NeumorphicInputMocked
-          label="Language Code"
-          value={language}
-          onChangeText={setLanguage}
-          placeholder="e.g. English / Urdu"
-        />
-
-        <NeumorphicInputMocked
-          label="Time Zone"
-          value={timeZone}
-          onChangeText={setTimeZone}
-          placeholder="e.g. GMT+5 (Asia/Karachi)"
-        />
-
-        <NeumorphicInputMocked
-          label="Website URL"
-          value={website}
-          onChangeText={setWebsite}
-          placeholder="e.g. https://mybusiness.pk"
-        />
-
-        <NeumorphicInputMocked
-          label="Social Media Links (Comma separated)"
-          value={socialLinks}
-          onChangeText={setSocialLinks}
-          placeholder="e.g. facebook.com/mybiz, instagram.com/mybiz"
-        />
-
-        <Button
-          title={updating ? 'Updating...' : updateSuccess ? 'Settings Saved Successfully!' : 'Save Business Settings'}
-          variant={updateSuccess ? 'outline' : 'primary'}
-          size="medium"
-          onPress={handleSaveProfile}
-          loading={updating}
-          icon={updateSuccess ? <Ionicons name="checkmark-done" size={18} color={theme.success} /> : undefined}
-          style={styles.saveBtn}
-        />
-      </Card>
-      )}
-
-      {/* Business Category Card — Read-only info assigned at signup */}
-      <Card style={styles.sectionCard}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>Store Category</Text>
-        <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-          Selected during store registration to customize workflows, navigation, and widgets for your industry.
-        </Text>
-
-        <View style={[styles.categoryDisplay, { backgroundColor: theme.background, borderColor: theme.border }]}>
-          <Text style={{ fontSize: 32, marginRight: 14 }}>{category.emoji}</Text>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={[{ color: theme.text, fontWeight: '800', fontSize: 16 }]}>{category.label}</Text>
-              <View style={{ backgroundColor: theme.primary + '18', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700' }}>{category.group}</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('Website Language')} (English / Roman Urdu)</Text>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+            {([
+              ['en', 'English'],
+              ['roman_ur', 'Roman Urdu (رومن اردو)'],
+            ] as const).map(([lKey, lLabel]) => {
+              const active = lang === lKey;
+              return (
+                <TouchableOpacity
+                  key={lKey}
+                  onPress={() => setLang(lKey)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 11,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    alignItems: 'center',
+                    backgroundColor: active ? theme.primary : theme.background,
+                    borderColor: active ? theme.primary : theme.border,
+                  }}
+                >
+                  <Text style={{ color: active ? '#FFFFFF' : theme.text, fontWeight: '800', fontSize: 13 }}>
+                    {lLabel}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </Card>
+        {/* 1. Account Identity summary */}
+        <Card style={styles.identityCard}>
+          <View style={styles.avatarRow}>
+            <View style={[styles.avatar, { backgroundColor: roleBadgeColor + '20' }]}>
+              <Ionicons
+                name={isOwner ? 'business' : isManager ? 'briefcase' : 'person'}
+                size={28}
+                color={roleBadgeColor}
+              />
+            </View>
+            <View style={styles.identityInfo}>
+              <Text style={[styles.identityEmail, { color: theme.textSecondary }]}>
+                {isDemoMode ? 'Offline Demo Session' : user?.email}
+              </Text>
+              <Text style={[styles.identityRole, { color: theme.text }]}>
+                {user?.name ? user.name : roleLabel} —{' '}
+                <Text style={{ color: roleBadgeColor, fontWeight: '700' }}>{roleLabel}</Text>
+              </Text>
+            </View>
+          </View>
+          {/* Role permission summary badge */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            {(isOwner || isManager) && (
+              <View style={{ backgroundColor: theme.success + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: theme.success, fontSize: 12, fontWeight: '600' }}>✓ Invoicing</Text>
               </View>
-            </View>
-            <Text style={[{ color: theme.textSecondary, fontSize: 12, marginTop: 4 }]}>{category.description}</Text>
+            )}
+            {(isOwner || isManager) && (
+              <View style={{ backgroundColor: theme.secondary + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: theme.secondary, fontSize: 12, fontWeight: '600' }}>✓ Expenses & Reports</Text>
+              </View>
+            )}
+            {isOwner && (
+              <View style={{ backgroundColor: theme.primary + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '600' }}>✓ Staff Management</Text>
+              </View>
+            )}
+            {isOwner && (
+              <View style={{ backgroundColor: theme.warning + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: theme.warning, fontSize: 12, fontWeight: '600' }}>✓ Business Settings</Text>
+              </View>
+            )}
+            {isCashier && (
+              <View style={{ backgroundColor: theme.success + '15', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: theme.success, fontSize: 12, fontWeight: '600' }}>✓ POS Billing Only</Text>
+              </View>
+            )}
           </View>
-        </View>
+        </Card>
 
-        <Button
-          title="Migrate Business Category"
-          variant="outline"
-          size="medium"
-          icon={<Ionicons name="swap-horizontal" size={18} color={theme.primary} />}
-          onPress={() => setCategoryModalVisible(true)}
-          style={{ marginTop: 12 }}
-        />
+        {/* 2. Business Profile edit form — OWNER ONLY */}
+        {isOwner && (
+          <Card style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Business Profile & Customization</Text>
+            <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+              Keep your public storefront, contact info, and tax identity up-to-date.
+            </Text>
 
-        <View style={[styles.infoNotice, { backgroundColor: theme.primary + '0D', borderColor: theme.primary + '30' }]}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={theme.primary} style={{ marginRight: 8, marginTop: 1 }} />
-          <Text style={[styles.infoNoticeText, { color: theme.textSecondary }]}>
-            All sales, expenses, inventory, and ledgers are strictly isolated to your registered business account ({user?.businessName || 'Your Store'}). Changing category updates active dashboard modules instantly.
-          </Text>
-        </View>
-      </Card>
-
-      {categoryId === 'commission_shop' && (
-        <View style={{ marginBottom: 16 }}>
-          <CommissionSettingsPanel businessId={user?.businessId || 'local_business'} />
-        </View>
-      )}
-
-      {/* ── Quick PIN & Terminal POS Security Card ── */}
-      <Card style={styles.sectionCard}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#C5A880', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="grid" size={18} color="#16171B" />
-            </View>
-            <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Quick PIN & POS Lock</Text>
-          </View>
-          <View style={{ backgroundColor: '#16171B', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
-            <Text style={{ color: '#C5A880', fontWeight: '800', fontSize: 12 }}>ACTIVE PIN: {pinCode || '1234'}</Text>
-          </View>
-        </View>
-
-        <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-          Set a 4-digit numeric PIN for fast terminal access on shared POS cash registers without typing passwords.
-        </Text>
-
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-end', marginTop: 10 }}>
-          <View style={{ flex: 1 }}>
             <Input
-              label="Your 4-Digit Terminal PIN"
-              placeholder="e.g. 1234"
-              value={pinCode}
-              onChangeText={(t) => setPinCode(t.replace(/\D/g, '').slice(0, 4))}
-              keyboardType="numeric"
-              maxLength={4}
+              label="Business / Store Name *"
+              placeholder="e.g. Vaypar Pakistan"
+              value={businessName}
+              onChangeText={setBusinessName}
             />
-          </View>
-          <View style={{ marginBottom: 8 }}>
+
+            {/* Business Logo uploader */}
+            <Text style={{ fontSize: 13, fontWeight: '700', color: theme.textSecondary, marginBottom: 8, marginTop: 4 }}>
+              Business Logo
+            </Text>
+            <LogoUploader
+              value={logoUri}
+              onChange={setLogoUri}
+              initials={(businessName || user?.businessName || 'V').charAt(0).toUpperCase()}
+              size={80}
+              label={logoUri ? 'Tap to change logo' : 'Tap to upload logo'}
+            />
+
+            {/* Owner Information */}
+            <NeumorphicInputMocked
+              label="Owner Name / Contact Person"
+              value={ownerName}
+              onChangeText={setOwnerName}
+              placeholder="e.g. Muhammad Ali"
+            />
+
+            <Input
+              label="Business Helpdesk Phone"
+              placeholder="e.g. +92 300 1234567"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+            />
+
+            <NeumorphicInputMocked
+              label="Business Email Address"
+              value={businessEmail}
+              onChangeText={setBusinessEmail}
+              placeholder="e.g. contact@business.pk"
+              keyboardType="email-address"
+            />
+
+            <Input
+              label="Physical Address"
+              placeholder="e.g. DHA Phase 5, Karachi, Pakistan"
+              value={address}
+              onChangeText={setAddress}
+              multiline
+              numberOfLines={2}
+              style={styles.addressInput}
+            />
+
+            <NeumorphicInputMocked
+              label="Business Description"
+              value={businessDesc}
+              onChangeText={setBusinessDesc}
+              placeholder="Describe your business, services, products..."
+              multiline
+            />
+
+            <NeumorphicInputMocked
+              label="Opening Hours"
+              value={openingHours}
+              onChangeText={setOpeningHours}
+              placeholder="e.g. Mon-Sat: 9:00 AM - 10:00 PM"
+            />
+
+            <NeumorphicInputMocked
+              label="Tax Information (NTN / GST Number)"
+              value={taxInfo}
+              onChangeText={setTaxInfo}
+              placeholder="e.g. NTN: 1234567-8"
+            />
+
+            <NeumorphicInputMocked
+              label="Currency Code"
+              value={currency}
+              onChangeText={setCurrency}
+              placeholder="e.g. PKR"
+            />
+
+            <NeumorphicInputMocked
+              label="Language Code"
+              value={language}
+              onChangeText={setLanguage}
+              placeholder="e.g. English / Urdu"
+            />
+
+            <NeumorphicInputMocked
+              label="Time Zone"
+              value={timeZone}
+              onChangeText={setTimeZone}
+              placeholder="e.g. GMT+5 (Asia/Karachi)"
+            />
+
+            <NeumorphicInputMocked
+              label="Website URL"
+              value={website}
+              onChangeText={setWebsite}
+              placeholder="e.g. https://mybusiness.pk"
+            />
+
+            <NeumorphicInputMocked
+              label="Social Media Links (Comma separated)"
+              value={socialLinks}
+              onChangeText={setSocialLinks}
+              placeholder="e.g. facebook.com/mybiz, instagram.com/mybiz"
+            />
+
             <Button
-              title={pinSaving ? 'Saving...' : pinSuccess ? 'PIN Saved!' : 'Save PIN'}
-              variant={pinSuccess ? 'outline' : 'primary'}
+              title={updating ? 'Updating...' : updateSuccess ? 'Settings Saved Successfully!' : 'Save Business Settings'}
+              variant={updateSuccess ? 'outline' : 'primary'}
               size="medium"
-              onPress={handleSavePin}
-              loading={pinSaving}
-              icon={pinSuccess ? <Ionicons name="checkmark" size={16} color={theme.success} /> : <Ionicons name="shield-checkmark-outline" size={16} color="#FFF" />}
+              onPress={handleSaveProfile}
+              loading={updating}
+              icon={updateSuccess ? <Ionicons name="checkmark-done" size={18} color={theme.success} /> : undefined}
+              style={styles.saveBtn}
             />
-          </View>
-        </View>
+          </Card>
+        )}
 
-      </Card>
-
-      {/* Online Store Card — OWNER ONLY */}
-      {isOwner && (
+        {/* Business Category Card — Read-only info assigned at signup */}
         <Card style={styles.sectionCard}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>🛒 Your Public Online Store</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Store Category</Text>
           <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-            Share this link with customers. They can browse your live product catalog and place orders directly via WhatsApp.
+            Selected during store registration to customize workflows, navigation, and widgets for your industry.
           </Text>
 
-          <View style={[styles.urlBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
-            <Ionicons name="link-outline" size={16} color={theme.primary} style={{ marginRight: 6 }} />
-            <Text style={[styles.urlText, { color: theme.text }]} numberOfLines={1} selectable>
-              {`localhost:8082/store/${slugify(businessName || 'my-store')}`}
+          <View style={[styles.categoryDisplay, { backgroundColor: theme.background, borderColor: theme.border }]}>
+            <Text style={{ fontSize: 32, marginRight: 14 }}>{category.emoji}</Text>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[{ color: theme.text, fontWeight: '800', fontSize: 16 }]}>{category.label}</Text>
+                <View style={{ backgroundColor: theme.primary + '18', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                  <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700' }}>{category.group}</Text>
+                </View>
+              </View>
+              <Text style={[{ color: theme.textSecondary, fontSize: 12, marginTop: 4 }]}>{category.description}</Text>
+            </View>
+          </View>
+
+          <Button
+            title="Migrate Business Category"
+            variant="outline"
+            size="medium"
+            icon={<Ionicons name="swap-horizontal" size={18} color={theme.primary} />}
+            onPress={() => setCategoryModalVisible(true)}
+            style={{ marginTop: 12 }}
+          />
+
+          <View style={[styles.infoNotice, { backgroundColor: theme.primary + '0D', borderColor: theme.primary + '30' }]}>
+            <Ionicons name="shield-checkmark-outline" size={16} color={theme.primary} style={{ marginRight: 8, marginTop: 1 }} />
+            <Text style={[styles.infoNoticeText, { color: theme.textSecondary }]}>
+              All sales, expenses, inventory, and ledgers are strictly isolated to your registered business account ({user?.businessName || 'Your Store'}). Changing category updates active dashboard modules instantly.
             </Text>
           </View>
+        </Card>
 
-          <View style={styles.storeActionsRow}>
+        {categoryId === 'commission_shop' && (
+          <View style={{ marginBottom: 16 }}>
+            <CommissionSettingsPanel businessId={user?.businessId || 'local_business'} />
+          </View>
+        )}
+
+        {/* ── Quick PIN & Terminal POS Security Card ── */}
+        <Card style={styles.sectionCard}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#C5A880', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="grid" size={18} color="#16171B" />
+              </View>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Quick PIN & POS Lock</Text>
+            </View>
+            <View style={{ backgroundColor: '#16171B', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}>
+              <Text style={{ color: '#C5A880', fontWeight: '800', fontSize: 12 }}>ACTIVE PIN: {pinCode || '1234'}</Text>
+            </View>
+          </View>
+
+          <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+            Set a 4-digit numeric PIN for fast terminal access on shared POS cash registers without typing passwords.
+          </Text>
+
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-end', marginTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Your 4-Digit Terminal PIN"
+                placeholder="e.g. 1234"
+                value={pinCode}
+                onChangeText={(t) => setPinCode(t.replace(/\D/g, '').slice(0, 4))}
+                keyboardType="numeric"
+                maxLength={4}
+              />
+            </View>
+            <View style={{ marginBottom: 8 }}>
+              <Button
+                title={pinSaving ? 'Saving...' : pinSuccess ? 'PIN Saved!' : 'Save PIN'}
+                variant={pinSuccess ? 'outline' : 'primary'}
+                size="medium"
+                onPress={handleSavePin}
+                loading={pinSaving}
+                icon={pinSuccess ? <Ionicons name="checkmark" size={16} color={theme.success} /> : <Ionicons name="shield-checkmark-outline" size={16} color="#FFF" />}
+              />
+            </View>
+          </View>
+
+        </Card>
+
+        {/* Online Store Card — OWNER ONLY */}
+        {isOwner && (
+          <Card style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>🛒 Your Public Online Store</Text>
+            <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+              Share this link with customers. They can browse your live product catalog and place orders directly via WhatsApp.
+            </Text>
+
+            <View style={[styles.urlBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
+              <Ionicons name="link-outline" size={16} color={theme.primary} style={{ marginRight: 6 }} />
+              <Text style={[styles.urlText, { color: theme.text }]} numberOfLines={1} selectable>
+                {`localhost:8082/store/${slugify(businessName || 'my-store')}`}
+              </Text>
+            </View>
+
+            <View style={styles.storeActionsRow}>
+              <Button
+                title="Preview Store"
+                variant="outline"
+                size="medium"
+                icon={<Ionicons name="eye-outline" size={18} color={theme.primary} />}
+                onPress={() => {
+                  const url = `/store/${slugify(businessName || 'my-store')}`;
+                  if (Platform.OS === 'web') {
+                    window.open(url, '_blank');
+                  } else {
+                    router.push(url as any);
+                  }
+                }}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Share via WhatsApp"
+                variant="primary"
+                size="medium"
+                icon={<Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />}
+                onPress={handleShareStoreLink}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Card>
+        )}
+
+
+
+        {/* Data Operations Card */}
+        <Card style={styles.sectionCard}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Operations (Bulk Import/Export)</Text>
+          <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+            Migrate your product inventory list or restaurant menus via spreadsheet CSV or Excel files. Review history logs and revert imports dynamically.
+          </Text>
+          <Button
+            title="Bulk Import / Export Products"
+            variant="primaryLight"
+            size="medium"
+            icon={<Ionicons name="cloud-upload-outline" size={18} color={theme.primary} />}
+            onPress={() => router.push('/products/import')}
+          />
+        </Card>
+
+        {/* Help & Guided Tour Card */}
+        <Card style={styles.sectionCard}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Help & Guided Tour</Text>
+          <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
+            Need a refresher? Restart the interactive guided tour anytime to explore key features, live financial metrics, and POS shortcuts.
+          </Text>
+          <View style={{ gap: 10 }}>
             <Button
-              title="Preview Store"
+              title="Take a Tour"
+              variant="primaryLight"
+              size="medium"
+              icon={<Ionicons name="compass-outline" size={18} color={theme.primary} />}
+              onPress={handleTakeTour}
+              style={{ width: '100%' }}
+            />
+            <Button
+              title="Reopen Setup Checklist"
               variant="outline"
               size="medium"
-              icon={<Ionicons name="eye-outline" size={18} color={theme.primary} />}
-              onPress={() => {
-                const url = `/store/${slugify(businessName || 'my-store')}`;
-                if (Platform.OS === 'web') {
-                  window.open(url, '_blank');
-                } else {
-                  router.push(url as any);
-                }
-              }}
-              style={{ flex: 1 }}
-            />
-            <Button
-              title="Share via WhatsApp"
-              variant="primary"
-              size="medium"
-              icon={<Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />}
-              onPress={handleShareStoreLink}
-              style={{ flex: 1 }}
+              icon={<Ionicons name="list-outline" size={18} color={theme.textSecondary} />}
+              onPress={openChecklist}
+              style={{ width: '100%' }}
             />
           </View>
         </Card>
-      )}
 
-
-
-      {/* Data Operations Card */}
-      <Card style={styles.sectionCard}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Operations (Bulk Import/Export)</Text>
-        <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-          Migrate your product inventory list or restaurant menus via spreadsheet CSV or Excel files. Review history logs and revert imports dynamically.
-        </Text>
+        {/* Logout / Session action */}
         <Button
-          title="Bulk Import / Export Products"
-          variant="primaryLight"
-          size="medium"
-          icon={<Ionicons name="cloud-upload-outline" size={18} color={theme.primary} />}
-          onPress={() => router.push('/products/import')}
+          title="Sign Out"
+          variant="danger"
+          size="large"
+          icon={<Ionicons name="log-out-outline" size={20} color="#FFFFFF" />}
+          onPress={handleLogout}
+          style={styles.logoutBtn}
         />
-      </Card>
-
-      {/* Help & Guided Tour Card */}
-      <Card style={styles.sectionCard}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>Help & Guided Tour</Text>
-        <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>
-          Need a refresher? Restart the interactive guided tour anytime to explore key features, live financial metrics, and POS shortcuts.
-        </Text>
-        <View style={{ gap: 10 }}>
-          <Button
-            title="Take a Tour"
-            variant="primaryLight"
-            size="medium"
-            icon={<Ionicons name="compass-outline" size={18} color={theme.primary} />}
-            onPress={handleTakeTour}
-            style={{ width: '100%' }}
-          />
-          <Button
-            title="Reopen Setup Checklist"
-            variant="outline"
-            size="medium"
-            icon={<Ionicons name="list-outline" size={18} color={theme.textSecondary} />}
-            onPress={openChecklist}
-            style={{ width: '100%' }}
-          />
-        </View>
-      </Card>
-
-      {/* Logout / Session action */}
-      <Button
-        title="Sign Out"
-        variant="danger"
-        size="large"
-        icon={<Ionicons name="log-out-outline" size={20} color="#FFFFFF" />}
-        onPress={handleLogout}
-        style={styles.logoutBtn}
-      />
       </ScrollView>
 
       {/* Category Migration Modal (Full-Screen) */}

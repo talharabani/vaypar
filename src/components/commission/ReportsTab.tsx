@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type {
@@ -40,6 +41,7 @@ export function ReportsTab({
   settings: CommissionSettings;
 }) {
   const theme = useTheme();
+  const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
   const maundKg = settings.maundKg || 40;
@@ -194,25 +196,25 @@ export function ReportsTab({
         <View style={{ gap: 16 }}>
           <View style={[styles.kpiGrid, isDesktop && styles.kpiGridDesktop]}>
             <Card style={[styles.kpiCard, isDesktop && styles.kpiHalf]}>
-              <Text style={{ fontSize: 12, color: theme.textSecondary }}>Cash-in-Hand</Text>
+              <Text style={{ fontSize: 12, color: theme.textSecondary }}>{t('Cash-in-Hand')}</Text>
               <Text style={{ fontSize: 22, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(cashBank.cashBalancePaisa)}
               </Text>
             </Card>
             <Card style={[styles.kpiCard, isDesktop && styles.kpiHalf]}>
-              <Text style={{ fontSize: 12, color: theme.textSecondary }}>Bank / Wallet Balance</Text>
+              <Text style={{ fontSize: 12, color: theme.textSecondary }}>{t('Bank / Wallet Balance')}</Text>
               <Text style={{ fontSize: 22, fontWeight: '800', color: theme.primary, marginTop: 4 }}>
                 {formatPaisa(cashBank.bankBalancePaisa)}
               </Text>
             </Card>
             <Card style={[styles.kpiCard, isDesktop && styles.kpiHalf]}>
-              <Text style={{ fontSize: 12, color: theme.textSecondary }}>Receivables (Total Lena)</Text>
+              <Text style={{ fontSize: 12, color: theme.textSecondary }}>{t('Receivables (Total Lena)')}</Text>
               <Text style={{ fontSize: 22, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(totalReceivables)}
               </Text>
             </Card>
             <Card style={[styles.kpiCard, isDesktop && styles.kpiHalf]}>
-              <Text style={{ fontSize: 12, color: theme.textSecondary }}>Creditors Payable (Total Dena)</Text>
+              <Text style={{ fontSize: 12, color: theme.textSecondary }}>{t('Creditors Payable (Total Dena)')}</Text>
               <Text style={{ fontSize: 22, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(totalPayables)}
               </Text>

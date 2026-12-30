@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type {
@@ -53,6 +54,7 @@ export function SalesPosTab({
   onOpenSlip?: (saleId: string) => void;
 }) {
   const theme = useTheme();
+  const { t } = useLanguage();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 960;
@@ -317,21 +319,21 @@ export function SalesPosTab({
         <View style={isDesktop ? styles.leftCol : { gap: 14 }}>
           <Card style={styles.card}>
             <View style={styles.stepHeader}>
-              <Text style={[styles.stepTitle, { color: theme.text }]}>Parchi / Register Entry</Text>
-              <Button title="Inventory / Stock" size="small" variant="outline" onPress={() => router.push('/commission/lots' as any)} />
+              <Text style={[styles.stepTitle, { color: theme.text }]}>{t('Parchi / Register Entry')}</Text>
+              <Button title={t('Inventory')} size="small" variant="outline" onPress={() => router.push('/commission/lots' as any)} />
             </View>
 
             <View style={styles.twoCol}>
               <View style={{ flex: 1 }}>
-                <Input label="Hawala Number" value={hawalaInput} onChangeText={setHawalaInput} placeholder="362" />
+                <Input label={t('Hawala Number')} value={hawalaInput} onChangeText={setHawalaInput} placeholder="362" />
               </View>
               <View style={{ flex: 1 }}>
-                <Input label="Date (Tareekh)" value={saleDate} onChangeText={setSaleDate} placeholder="YYYY-MM-DD" />
+                <Input label={t('Date (Tareekh)')} value={saleDate} onChangeText={setSaleDate} placeholder="YYYY-MM-DD" />
               </View>
             </View>
 
             {/* Customer Name & Phone */}
-            <Text style={[styles.label, { color: theme.textSecondary }]}>Customer Name & Phone</Text>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>{t('Customer Name & Phone')}</Text>
             <TextInput
               style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
               placeholder="Search customer by name or phone..."
@@ -570,10 +572,10 @@ export function SalesPosTab({
         {/* Right Panel: Raqam & Payment Summary */}
         <View style={[styles.rightCol, isDesktop && styles.rightColDesktop]}>
           <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 12 }]}>Parchi Calculation</Text>
+            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 12 }]}>{t('Parchi Calculation')}</Text>
 
             <View style={[styles.calcRow, { borderBottomColor: theme.border }]}>
-              <Text style={{ color: theme.textSecondary, fontWeight: '600' }}>Raqam (Rs)</Text>
+              <Text style={{ color: theme.textSecondary, fontWeight: '600' }}>{t('Raqam (Rs)')}</Text>
               <Text style={{ color: theme.text, fontWeight: '800', fontSize: 17 }}>{formatPaisa(parchi.raqamPaisa)}</Text>
             </View>
             {breakdown.charges.filter((c) => c.amountPaisa > 0).map((c) => (
@@ -640,7 +642,7 @@ export function SalesPosTab({
             </View>
 
             <Button
-              title={saving ? 'Saving...' : 'Save Parchi & Print Slip'}
+              title={saving ? 'Saving...' : t('Save Parchi & Print Slip')}
               onPress={handleSaveSale}
               disabled={saving || exceedsStock}
               size="large"
@@ -649,7 +651,7 @@ export function SalesPosTab({
           </Card>
 
           <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 8 }]}>Recent Parchis</Text>
+            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 8 }]}>{t('Recent Parchis')}</Text>
             {recentSales.length === 0 ? (
               <Text style={{ color: theme.textSecondary, fontSize: 12 }}>No sales recorded yet.</Text>
             ) : (

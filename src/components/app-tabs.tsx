@@ -16,6 +16,7 @@ import type { NavTab } from '../constants/businessCategories';
 import { useAuth } from '../context/AuthContext';
 import { useBusinessCategory } from '../context/BusinessContext';
 import { useImport } from '../context/ImportContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../hooks/use-theme';
 import { AppLauncherModal } from './AppLauncherModal';
 import { VayparLogo } from './VayparLogo';
@@ -101,6 +102,7 @@ function SidebarNavItems({
   onLogout?: () => void;
 }) {
   const isOwner = user?.role === 'owner';
+  const { t } = useLanguage();
 
   // Group tabs into MENU and GENERAL
   const generalSet = new Set<NavTab>(['expenses', 'staff', 'activity', 'settings']);
@@ -161,7 +163,7 @@ function SidebarNavItems({
           letterSpacing: -0.1,
           flex: 1,
         }}>
-          {cfg.label}
+          {t(cfg.label)}
         </Text>
       </Pressable>
     );

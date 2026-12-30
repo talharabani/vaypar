@@ -17,6 +17,7 @@ import { ImportProvider } from '../context/ImportContext';
 import { NotificationProvider, useNotificationContext } from '../context/NotificationContext';
 import { OnboardingProvider } from '../context/OnboardingContext';
 import { RecentActivityProvider } from '../context/RecentActivityContext';
+import { LanguageProvider } from '../context/LanguageContext';
 import { AppThemeProvider, useThemeContext } from '../context/ThemeContext';
 import { useTheme } from '../hooks/use-theme';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
@@ -132,7 +133,9 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppThemeProvider>
-        <RootLayoutInner />
+        <LanguageProvider>
+          <RootLayoutInner />
+        </LanguageProvider>
       </AppThemeProvider>
     </QueryClientProvider>
   );
