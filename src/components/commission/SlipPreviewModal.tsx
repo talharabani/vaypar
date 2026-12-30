@@ -138,16 +138,25 @@ export function SlipPreviewModal({
 
           <ScrollView style={[styles.previewBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
             {sale ? (
-              <View style={{ gap: 6 }}>
+              <View style={{ gap: 5 }}>
                 <Text style={{ fontWeight: '800', fontSize: 15, color: theme.text }}>{shop.businessName}</Text>
                 <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                  {copyType === 'buyer' ? `Buyer: ${sale.buyerName}` : `Farmer: ${sale.farmerName}`} · {sale.saleDate}
-                </Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, marginTop: 4 }}>
-                  {sale.productName} (Grade {sale.gradeName}) — {formatWeight(sale.weightGrams, sale.maundKgSnapshot, settings.language)}
+                  Hawala #: {sale.hawalaNumber || sale.slipNumber} · Date: {sale.saleDate}
                 </Text>
                 <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                  Rate: {formatPaisa(sale.ratePaisa)}/{sale.rateUnit} · Gross: {formatPaisa(sale.grossAmountPaisa)}
+                  {copyType === 'buyer' ? `Customer: ${sale.buyerName} ${sale.buyerPhone || ''}` : `Farmer: ${sale.farmerName}`}
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, marginTop: 4 }}>
+                  Jins Maal: {sale.productName} ({sale.gradeName}) · Tadaad Bori: {sale.bagCount || 0}
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  Kaanta: {((sale.kaantaGrams || sale.weightGrams) / 1000).toLocaleString('en-PK')} kg · Bardana: {((sale.bardanaGrams || 0) / 1000).toLocaleString('en-PK')} kg · Mazdoori: {((sale.mazdooriGrams || 0) / 1000).toLocaleString('en-PK')} kg · Kaat: {((sale.kaatGrams || 0) / 1000).toLocaleString('en-PK')} kg
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }}>
+                  Baqaya: {(sale.weightGrams / 1000).toLocaleString('en-PK')} kg · Saafi: {Math.floor(sale.weightGrams / ((sale.maundKgSnapshot || 40) * 1000))} Man {Number(((sale.weightGrams % ((sale.maundKgSnapshot || 40) * 1000)) / 1000).toFixed(2))} Kg
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  Rate/Man: {formatPaisa(sale.ratePaisa)} · Raqam: {formatPaisa(sale.grossAmountPaisa)}
                 </Text>
                 {charges
                   .filter((c) => c.payer === copyType && c.amountPaisa > 0)
@@ -156,9 +165,14 @@ export function SlipPreviewModal({
                       {c.name}: {copyType === 'farmer' ? '-' : '+'}{formatPaisa(c.amountPaisa)}
                     </Text>
                   ))}
+                {copyType === 'buyer' && (sale.extraChargePaisa || 0) > 0 && (
+                  <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                    {sale.extraChargeLabel || 'Extra Charges'}: +{formatPaisa(sale.extraChargePaisa || 0)}
+                  </Text>
+                )}
                 <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary, marginTop: 6 }}>
                   {copyType === 'buyer'
-                    ? `Buyer Total: ${formatPaisa(sale.buyerTotalPaisa)} (Bal: ${formatPaisa(sale.balancePaisa)})`
+                    ? `Total: ${formatPaisa(sale.buyerTotalPaisa)} (Bal: ${formatPaisa(sale.balancePaisa)})`
                     : `Farmer Net Credited: ${formatPaisa(sale.farmerNetPaisa)}`}
                 </Text>
               </View>

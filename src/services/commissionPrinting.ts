@@ -75,7 +75,16 @@ export function generateBuyerSaleSlipHTML(
 ): string {
   const isRtl = settings.language === 'ur';
   const buyerCharges = charges.filter((c) => c.payer === 'buyer' && c.amountPaisa > 0);
-  const weightStr = formatWeight(sale.weightGrams, sale.maundKgSnapshot, settings.language);
+  const saafi = {
+    maunds: Math.floor(sale.weightGrams / ((sale.maundKgSnapshot || 40) * 1000)),
+    kg: Number(((sale.weightGrams % ((sale.maundKgSnapshot || 40) * 1000)) / 1000).toFixed(2)),
+  };
+  const saafiStr = `${saafi.maunds} Man ${saafi.kg} Kg`;
+  const kaantaKg = ((sale.kaantaGrams || sale.weightGrams) / 1000).toLocaleString('en-PK');
+  const bardanaKg = ((sale.bardanaGrams || 0) / 1000).toLocaleString('en-PK');
+  const mazdooriKg = ((sale.mazdooriGrams || 0) / 1000).toLocaleString('en-PK');
+  const kaatKg = ((sale.kaatGrams || 0) / 1000).toLocaleString('en-PK');
+  const baqayaKg = (sale.weightGrams / 1000).toLocaleString('en-PK');
 
   const chargeRows = buyerCharges
     .map(
@@ -96,42 +105,36 @@ export function generateBuyerSaleSlipHTML(
         ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
       </div>
       <div>
-        <span class="badge">${isRtl ? 'خریداری پرچی' : 'BUYER SALE SLIP'}</span>
-        <div style="font-weight:800;margin-top:6px;">#${escapeHtml(sale.slipNumber)}</div>
-        <div class="muted">${escapeHtml(sale.saleDate)}</div>
+        <span class="badge">${isRtl ? 'پرچی' : 'SALE SLIP'}</span>
+        <div style="font-weight:800;margin-top:6px;">${isRtl ? 'حوالہ نمبر:' : 'Hawala #:'} ${escapeHtml(sale.hawalaNumber || sale.slipNumber)}</div>
+        <div class="muted">${isRtl ? 'تاریخ:' : 'Date:'} ${escapeHtml(sale.saleDate)}</div>
       </div>
     </div>
 
     <div class="meta">
-      <div><strong>${isRtl ? 'خریدار:' : 'Buyer:'}</strong> ${escapeHtml(sale.buyerName)}</div>
-      <div><strong>${isRtl ? 'لاٹ نمبر:' : 'Lot #:'}</strong> ${escapeHtml(sale.lotSlipNumber)}</div>
+      <div><strong>${isRtl ? 'محترم جناب:' : 'Customer:'}</strong> ${escapeHtml(sale.buyerName)}</div>
+      <div><strong>${isRtl ? 'فون:' : 'Phone:'}</strong> ${escapeHtml(sale.buyerPhone || '-')}</div>
+      <div><strong>${isRtl ? 'جنس مال:' : 'Jins Maal:'}</strong> ${escapeHtml(sale.productName)} (${escapeHtml(sale.gradeName)})</div>
+      <div><strong>${isRtl ? 'تعداد بوری:' : 'Tadaad Bori:'}</strong> ${sale.bagCount || 0}</div>
     </div>
 
     <table>
-      <thead>
-        <tr>
-          <th>${isRtl ? 'جنس' : 'Product'}</th>
-          <th>${isRtl ? 'گریڈ' : 'Grade'}</th>
-          <th>${isRtl ? 'وزن' : 'Weight'}</th>
-          <th class="num">${isRtl ? 'ریٹ' : 'Rate'}</th>
-          <th class="num">${isRtl ? 'رقم' : 'Gross'}</th>
-        </tr>
-      </thead>
       <tbody>
-        <tr>
-          <td>${escapeHtml(sale.productName)}</td>
-          <td>${escapeHtml(sale.gradeName)}</td>
-          <td>${escapeHtml(weightStr)}</td>
-          <td class="num">${formatPaisa(sale.ratePaisa)} / ${sale.rateUnit}</td>
-          <td class="num">${formatPaisa(sale.grossAmountPaisa)}</td>
-        </tr>
+        <tr><td>${isRtl ? 'کانٹا وزن (Kaanta)' : 'Kaanta Wazan'}</td><td class="num">${kaantaKg} kg</td></tr>
+        <tr><td>${isRtl ? 'باردانہ کاٹ (Bardana)' : 'Bardana Kaat'}</td><td class="num">${bardanaKg} kg</td></tr>
+        <tr><td>${isRtl ? 'مزدوری (Mazdoori)' : 'Mazdoori'}</td><td class="num">${mazdooriKg} kg</td></tr>
+        <tr><td>${isRtl ? 'کاٹ (Kaat)' : 'Kaat'}</td><td class="num">${kaatKg} kg</td></tr>
+        <tr><td><strong>${isRtl ? 'بقایا وزن (Baqaya)' : 'Baqaya Wazan'}</strong></td><td class="num"><strong>${baqayaKg} kg</strong></td></tr>
+        <tr><td><strong>${isRtl ? 'صافی وزن (Saafi)' : 'Saafi Wazan'}</strong></td><td class="num"><strong>${saafiStr}</strong></td></tr>
+        <tr><td>${isRtl ? 'ریٹ (فی من)' : 'Rate (per 40 kg Man)'}</td><td class="num">${formatPaisa(sale.ratePaisa)}</td></tr>
       </tbody>
     </table>
 
     <div class="totals">
-      <div class="totals-row"><span>${isRtl ? 'کل مالیت' : 'Gross Amount'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
+      <div class="totals-row"><span>${isRtl ? 'رقم (Raqam)' : 'Raqam'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
       ${chargeRows}
-      <div class="totals-row grand"><span>${isRtl ? 'کل بل' : 'Buyer Total'}</span><span>${formatPaisa(sale.buyerTotalPaisa)}</span></div>
+      ${(sale.extraChargePaisa || 0) > 0 ? `<div class="totals-row"><span>${escapeHtml(sale.extraChargeLabel || 'Extra Charges')}</span><span>${formatPaisa(sale.extraChargePaisa || 0)}</span></div>` : ''}
+      <div class="totals-row grand"><span>${isRtl ? 'کل رقم' : 'Total'}</span><span>${formatPaisa(sale.buyerTotalPaisa)}</span></div>
       <div class="totals-row"><span>${isRtl ? 'وصول شدہ' : 'Paid'} (${escapeHtml(sale.paymentMethod)})</span><span>${formatPaisa(sale.paidAmountPaisa)}</span></div>
       <div class="totals-row"><strong>${isRtl ? 'بقایا (لینا)' : 'Remaining Balance'}</strong><strong>${formatPaisa(sale.balancePaisa)}</strong></div>
     </div>
@@ -337,16 +340,26 @@ export function generateAarhatThermalSlipText(
   lines.push(shop.businessName.toUpperCase());
   if (shop.phone) lines.push(`Tel: ${shop.phone}`);
   lines.push('--------------------------------');
-  lines.push(copyType === 'buyer' ? `SALE SLIP: ${sale.slipNumber}` : `SETTLEMENT: ${sale.settlementSlipNumber || sale.slipNumber}`);
+  lines.push(copyType === 'buyer' ? `HAWALA #: ${sale.hawalaNumber || sale.slipNumber}` : `SETTLEMENT: ${sale.settlementSlipNumber || sale.slipNumber}`);
   lines.push(`Date: ${sale.saleDate}`);
-  lines.push(copyType === 'buyer' ? `Buyer: ${sale.buyerName}` : `Farmer: ${sale.farmerName}`);
+  lines.push(copyType === 'buyer' ? `Customer: ${sale.buyerName}` : `Farmer: ${sale.farmerName}`);
+  if (copyType === 'buyer' && sale.buyerPhone) lines.push(`Phone: ${sale.buyerPhone}`);
   lines.push('--------------------------------');
-  lines.push(`${sale.productName} (Grade ${sale.gradeName})`);
-  lines.push(`Wt: ${formatWeight(sale.weightGrams, sale.maundKgSnapshot)}`);
-  lines.push(`Rate: ${formatPaisa(sale.ratePaisa)}/${sale.rateUnit}`);
-  lines.push(`Gross: ${formatPaisa(sale.grossAmountPaisa)}`);
+  lines.push(`Jins: ${sale.productName} (${sale.gradeName})`);
+  if (sale.bagCount) lines.push(`Bori: ${sale.bagCount}`);
+  lines.push(`Kaanta:   ${((sale.kaantaGrams || sale.weightGrams) / 1000)} kg`);
+  lines.push(`Bardana:  ${((sale.bardanaGrams || 0) / 1000)} kg`);
+  lines.push(`Mazdoori: ${((sale.mazdooriGrams || 0) / 1000)} kg`);
+  lines.push(`Kaat:     ${((sale.kaatGrams || 0) / 1000)} kg`);
+  lines.push(`Baqaya:   ${(sale.weightGrams / 1000)} kg`);
+  lines.push(`Saafi:    ${Math.floor(sale.weightGrams / ((sale.maundKgSnapshot || 40) * 1000))} Man ${Number(((sale.weightGrams % ((sale.maundKgSnapshot || 40) * 1000)) / 1000).toFixed(2))} Kg`);
+  lines.push(`Rate/Man: ${formatPaisa(sale.ratePaisa)}`);
+  lines.push(`Raqam:    ${formatPaisa(sale.grossAmountPaisa)}`);
   for (const ch of relevantCharges) {
     lines.push(`${ch.name}: ${copyType === 'farmer' ? '-' : '+'}${formatPaisa(ch.amountPaisa)}`);
+  }
+  if (copyType === 'buyer' && (sale.extraChargePaisa || 0) > 0) {
+    lines.push(`${sale.extraChargeLabel || 'Extra'}: +${formatPaisa(sale.extraChargePaisa || 0)}`);
   }
   lines.push('--------------------------------');
   if (copyType === 'buyer') {

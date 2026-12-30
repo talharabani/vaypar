@@ -28,6 +28,7 @@ import type {
   StockAdjustmentType,
 } from '../../services/commissionDb';
 import {
+  calculateDefaultBardanaGrams,
   formatPaisa,
   formatWeight,
   fromGrams,
@@ -411,8 +412,9 @@ export function LotsAndProductsTab({
           ))}
         </View>
         <View style={styles.actionBtns}>
+          <Button title="Parchi / Sale" size="small" variant="outline" onPress={() => router.push('/commission' as any)} />
           <Button title="+ Add New Stock" size="small" onPress={() => router.push('/products?action=add' as any)} />
-          <Button title="+ Consignment Lot" size="small" variant="outline" onPress={openLotModal} />
+          <Button title="+ Stock-In Lot" size="small" variant="outline" onPress={openLotModal} />
           <Button title="+ Party" size="small" variant="outline" onPress={() => openPartyModal()} />
         </View>
       </View>
@@ -926,8 +928,21 @@ export function LotsAndProductsTab({
                         <View style={{ flex: 1 }}><Input label="Kg" value={lotGrossKg} onChangeText={setLotGrossKg} keyboardType="numeric" placeholder="0" /></View>
                       </View>
                       <View style={styles.twoCol}>
-                        <View style={{ flex: 1 }}><Input label="Bags (Bori)" value={lotBags} onChangeText={setLotBags} keyboardType="numeric" placeholder="0" /></View>
-                        <View style={{ flex: 1 }}><Input label="Bardana Deduct (kg)" value={lotBardanaKg} onChangeText={setLotBardanaKg} keyboardType="numeric" placeholder="0" /></View>
+                        <View style={{ flex: 1 }}>
+                          <Input
+                            label="Tadaad Bori (Bags)"
+                            value={lotBags}
+                            onChangeText={(txt) => {
+                              setLotBags(txt);
+                              const bags = parseFloat(txt || '0') || 0;
+                              const autoG = calculateDefaultBardanaGrams(bags, settings.bardanaGramsPerBag ?? 2250);
+                              setLotBardanaKg((autoG / 1000).toString());
+                            }}
+                            keyboardType="number-pad"
+                            placeholder="0"
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}><Input label={`Bardana Kaat (kg) [${((settings.bardanaGramsPerBag ?? 2250) / 1000).toFixed(2)}/bag]`} value={lotBardanaKg} onChangeText={setLotBardanaKg} keyboardType="numeric" placeholder="0" /></View>
                       </View>
                       <View style={styles.twoCol}>
                         <View style={{ flex: 1 }}><Input label="Katt / Moisture (kg)" value={lotKattKg} onChangeText={setLotKattKg} keyboardType="numeric" placeholder="0" /></View>

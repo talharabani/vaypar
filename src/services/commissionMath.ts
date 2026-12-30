@@ -192,3 +192,57 @@ export function calculateSaleBreakdown(params: {
     farmerNetPaisa: Math.max(0, grossAmountPaisa - farmerChargesPaisa),
   };
 }
+
+export interface ParchiCalculationInput {
+  kaantaGrams: number;
+  bardanaGrams: number;
+  mazdooriGrams: number;
+  kaatGrams: number;
+  ratePerManPaisa: number;
+  extraChargesPaisa?: number;
+  maundKg?: number;
+}
+
+export interface ParchiCalculationResult {
+  kaantaGrams: number;
+  bardanaGrams: number;
+  mazdooriGrams: number;
+  kaatGrams: number;
+  baqayaGrams: number;
+  saafiMaunds: number;
+  saafiKg: number;
+  raqamPaisa: number;
+  extraChargesPaisa: number;
+  totalPaisa: number;
+}
+
+export function calculateDefaultBardanaGrams(bags: number, bardanaGramsPerBag = 2250): number {
+  if (!Number.isFinite(bags) || bags <= 0) return 0;
+  return Math.round(bags * bardanaGramsPerBag);
+}
+
+export function calculateParchiBreakdown(input: ParchiCalculationInput): ParchiCalculationResult {
+  const maundKg = input.maundKg && input.maundKg > 0 ? input.maundKg : 40;
+  const kaantaGrams = Math.max(0, Math.round(input.kaantaGrams));
+  const bardanaGrams = Math.max(0, Math.round(input.bardanaGrams));
+  const mazdooriGrams = Math.max(0, Math.round(input.mazdooriGrams));
+  const kaatGrams = Math.max(0, Math.round(input.kaatGrams));
+
+  const baqayaGrams = Math.max(0, kaantaGrams - bardanaGrams - mazdooriGrams - kaatGrams);
+  const { maunds, kg } = fromGrams(baqayaGrams, maundKg);
+  const raqamPaisa = calculateGrossAmountPaisa(baqayaGrams, Math.round(input.ratePerManPaisa), 'maund', maundKg);
+  const extraChargesPaisa = Math.max(0, Math.round(input.extraChargesPaisa ?? 0));
+
+  return {
+    kaantaGrams,
+    bardanaGrams,
+    mazdooriGrams,
+    kaatGrams,
+    baqayaGrams,
+    saafiMaunds: maunds,
+    saafiKg: kg,
+    raqamPaisa,
+    extraChargesPaisa,
+    totalPaisa: raqamPaisa + extraChargesPaisa,
+  };
+}

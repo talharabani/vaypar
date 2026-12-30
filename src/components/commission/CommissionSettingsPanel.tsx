@@ -33,6 +33,8 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
 
   const [settings, setSettings] = useState<CommissionSettings | null>(null);
   const [maundKgInput, setMaundKgInput] = useState('40');
+  const [bardanaPerBagInput, setBardanaPerBagInput] = useState('2.25');
+  const [nextHawalaInput, setNextHawalaInput] = useState('1');
   const [language, setLanguage] = useState<'en' | 'ur' | 'bilingual'>('en');
   const [slipHeader, setSlipHeader] = useState('');
   const [slipFooter, setSlipFooter] = useState('');
@@ -66,6 +68,8 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
       ]);
       setSettings(s);
       setMaundKgInput(String(s.maundKg));
+      setBardanaPerBagInput(((s.bardanaGramsPerBag ?? 2250) / 1000).toString());
+      setNextHawalaInput(String(s.nextHawalaNumber ?? 1));
       setLanguage(s.language);
       setSlipHeader(s.slipHeader || '');
       setSlipFooter(s.slipFooter || '');
@@ -91,10 +95,14 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
       Alert.alert('Invalid Maund Size', 'Enter kg per maund (e.g. 40).');
       return;
     }
+    const parsedBardanaKg = parseFloat(bardanaPerBagInput || '2.25');
+    const parsedHawala = parseInt(nextHawalaInput || '1', 10);
     setSaving(true);
     try {
       const updated = await commissionDb.saveCommissionSettings(businessId, {
         maundKg: parsedMaund,
+        bardanaGramsPerBag: isNaN(parsedBardanaKg) ? 2250 : Math.max(0, Math.round(parsedBardanaKg * 1000)),
+        nextHawalaNumber: isNaN(parsedHawala) ? 1 : Math.max(1, parsedHawala),
         language,
         slipHeader: slipHeader.trim(),
         slipFooter: slipFooter.trim(),
@@ -206,6 +214,26 @@ export function CommissionSettingsPanel({ businessId }: { businessId: string }) 
             keyboardType="numeric"
             placeholder="40"
           />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Bardana Kaat / Bag (kg)"
+                value={bardanaPerBagInput}
+                onChangeText={setBardanaPerBagInput}
+                keyboardType="numeric"
+                placeholder="2.25"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label="Next Hawala #"
+                value={nextHawalaInput}
+                onChangeText={setNextHawalaInput}
+                keyboardType="number-pad"
+                placeholder="1"
+              />
+            </View>
+          </View>
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Display & Slip Language</Text>
           <View style={styles.segmentRow}>
             {(['en', 'ur', 'bilingual'] as const).map((lang) => {

@@ -23,19 +23,19 @@ import type {
   CommissionSettings,
 } from '../../services/commissionDb';
 import {
+  calculateDefaultBardanaGrams,
+  calculateParchiBreakdown,
   calculateSaleBreakdown,
   ChargeInput,
   ChargePayer,
   formatPaisa,
   formatWeight,
-  RateUnit,
-  toGrams,
   toPaisa,
 } from '../../services/commissionMath';
+import { sanitizeDecimal } from '../../utils/inputSanitizers';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
-import { sanitizeDecimal } from '../../utils/inputSanitizers';
 
 export function SalesPosTab({
   businessId,
@@ -55,6 +55,7 @@ export function SalesPosTab({
   const { width } = useWindowDimensions();
   const isDesktop = width >= 960;
   const maundKg = settings.maundKg || 40;
+  const bardanaPerBagGrams = settings.bardanaGramsPerBag ?? 2250;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,17 +63,23 @@ export function SalesPosTab({
   const [lots, setLots] = useState<CommissionLot[]>([]);
   const [recentSales, setRecentSales] = useState<CommissionSale[]>([]);
 
-  // Form state
+  // Parchi / Register Entry fields (Section 1)
+  const [hawalaInput, setHawalaInput] = useState(String(settings.nextHawalaNumber || 1));
   const [saleDate, setSaleDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [buyerSearch, setBuyerSearch] = useState('');
   const [selectedBuyerId, setSelectedBuyerId] = useState('');
   const [selectedLotId, setSelectedLotId] = useState('');
-  const [maundsInput, setMaundsInput] = useState('');
-  const [kgInput, setKgInput] = useState('');
-  const [tonsInput, setTonsInput] = useState('');
-  const [qtyInput, setQtyInput] = useState('');
+
+  const [bagsInput, setBagsInput] = useState('');
+  const [kaantaKgInput, setKaantaKgInput] = useState('');
+  const [bardanaKgInput, setBardanaKgInput] = useState('0');
+  const [bardanaEditedManually, setBardanaEditedManually] = useState(false);
+  const [mazdooriKgInput, setMazdooriKgInput] = useState('0');
+  const [kaatKgInput, setKaatKgInput] = useState('0');
   const [rateInput, setRateInput] = useState('');
-  const [rateUnit, setRateUnit] = useState<RateUnit>('maund');
+  const [extraLabelInput, setExtraLabelInput] = useState('');
+  const [extraAmountInput, setExtraAmountInput] = useState('0');
+
   const [paidInput, setPaidInput] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<CommissionPaymentMethod>('cash');
   const [notes, setNotes] = useState('');
@@ -103,19 +110,18 @@ export function SalesPosTab({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, l, s] = await Promise.all([
+      const [b, l, s, latestSettings] = await Promise.all([
         commissionDb.getParties(businessId, 'buyer'),
         commissionDb.getLots(businessId, { inStockOnly: true }),
-        commissionDb.getSales(businessId, 15),
+        commissionDb.getSales(businessId, 20),
+        commissionDb.getCommissionSettings(businessId),
       ]);
       setBuyers(b);
       setLots(l);
       setRecentSales(s);
+      setHawalaInput(String(latestSettings.nextHawalaNumber || 1));
       if (b.length > 0 && !selectedBuyerId) setSelectedBuyerId(b[0].id);
-      if (l.length > 0 && !selectedLotId) {
-        setSelectedLotId(l[0].id);
-        setRateUnit(l[0].trackingMode === 'quantity' ? 'unit' : 'maund');
-      }
+      if (l.length > 0 && !selectedLotId) setSelectedLotId(l[0].id);
     } catch (err) {
       console.error('[SalesPOS] Load error:', err);
     } finally {
@@ -127,7 +133,7 @@ export function SalesPosTab({
   useEffect(() => { loadData(); }, [loadData]);
 
   const selectedLot = useMemo(() => lots.find((l) => l.id === selectedLotId) || null, [lots, selectedLotId]);
-  const isQtyLot = selectedLot?.trackingMode === 'quantity';
+  const selectedBuyer = useMemo(() => buyers.find((b) => b.id === selectedBuyerId) || null, [buyers, selectedBuyerId]);
 
   const filteredBuyers = useMemo(() => {
     const q = buyerSearch.trim().toLowerCase();
@@ -140,14 +146,37 @@ export function SalesPosTab({
     );
   }, [buyers, buyerSearch]);
 
-  const weightGrams = isQtyLot
-    ? Math.max(0, Math.round(parseFloat(qtyInput || '0')))
-    : rateUnit === 'ton' && tonsInput
-      ? Math.round(parseFloat(tonsInput || '0') * 1_000_000)
-      : toGrams(parseFloat(maundsInput || '0'), parseFloat(kgInput || '0'), maundKg);
+  // Auto-calculate Bardana Kaat when Tadaad Bori changes (unless manually edited)
+  const handleBagsChange = (txt: string) => {
+    setBagsInput(txt);
+    if (!bardanaEditedManually) {
+      const bags = parseFloat(txt || '0') || 0;
+      const autoGrams = calculateDefaultBardanaGrams(bags, bardanaPerBagGrams);
+      setBardanaKgInput((autoGrams / 1000).toString());
+    }
+  };
 
-  const ratePaisa = toPaisa(parseFloat(rateInput || '0'));
+  const kaantaGrams = Math.max(0, Math.round((parseFloat(kaantaKgInput || '0') || 0) * 1000));
+  const bardanaGrams = Math.max(0, Math.round((parseFloat(bardanaKgInput || '0') || 0) * 1000));
+  const mazdooriGrams = Math.max(0, Math.round((parseFloat(mazdooriKgInput || '0') || 0) * 1000));
+  const kaatGrams = Math.max(0, Math.round((parseFloat(kaatKgInput || '0') || 0) * 1000));
+  const ratePerManPaisa = toPaisa(parseFloat(rateInput || '0'));
+  const extraChargesPaisa = toPaisa(parseFloat(extraAmountInput || '0'));
   const paidAmountPaisa = toPaisa(parseFloat(paidInput || '0'));
+
+  const parchi = useMemo(
+    () =>
+      calculateParchiBreakdown({
+        kaantaGrams,
+        bardanaGrams,
+        mazdooriGrams,
+        kaatGrams,
+        ratePerManPaisa,
+        extraChargesPaisa,
+        maundKg,
+      }),
+    [kaantaGrams, bardanaGrams, mazdooriGrams, kaatGrams, ratePerManPaisa, extraChargesPaisa, maundKg]
+  );
 
   const activeChargeInputs: ChargeInput[] = useMemo(
     () =>
@@ -168,36 +197,40 @@ export function SalesPosTab({
   const breakdown = useMemo(
     () =>
       calculateSaleBreakdown({
-        weightGrams,
-        ratePaisa,
-        rateUnit: isQtyLot ? 'unit' : rateUnit,
+        weightGrams: parchi.baqayaGrams,
+        ratePaisa: ratePerManPaisa,
+        rateUnit: 'maund',
         maundKg,
         charges: activeChargeInputs,
       }),
-    [weightGrams, ratePaisa, rateUnit, isQtyLot, maundKg, activeChargeInputs]
+    [parchi.baqayaGrams, ratePerManPaisa, maundKg, activeChargeInputs]
   );
 
-  const exceedsStock = selectedLot ? weightGrams > selectedLot.remainingGrams : false;
+  const buyerTotalWithExtra = breakdown.buyerTotalPaisa + extraChargesPaisa;
+  const exceedsStock = selectedLot ? parchi.baqayaGrams > selectedLot.remainingGrams : false;
 
   const handleSaveSale = async () => {
     if (!selectedBuyerId) {
-      Alert.alert('Select Buyer', 'Please select a buyer first.');
+      Alert.alert('Select Customer', 'Please select a customer first.');
       return;
     }
     if (!selectedLot) {
-      Alert.alert('Select Lot', 'Please select an active stock lot.');
+      Alert.alert('Select Jins Maal / Lot', 'Please select an active stock lot.');
       return;
     }
-    if (weightGrams <= 0) {
-      Alert.alert('Invalid Quantity/Weight', 'Enter a valid quantity or weight.');
+    if (parchi.baqayaGrams <= 0) {
+      Alert.alert('Invalid Weight', 'Baqaya Wazan must be greater than 0 kg.');
       return;
     }
     if (exceedsStock) {
-      Alert.alert('Insufficient Stock', 'Sale exceeds available stock in this lot.');
+      Alert.alert(
+        'Insufficient Stock Warning',
+        `Sale (${(parchi.baqayaGrams / 1000).toLocaleString()} kg) exceeds available stock (${(selectedLot.remainingGrams / 1000).toLocaleString()} kg) in ${selectedLot.productName}!`
+      );
       return;
     }
-    if (ratePaisa <= 0) {
-      Alert.alert('Invalid Rate', 'Enter a valid rate greater than 0.');
+    if (ratePerManPaisa <= 0) {
+      Alert.alert('Invalid Rate', 'Enter a valid Rate per Man.');
       return;
     }
 
@@ -205,11 +238,19 @@ export function SalesPosTab({
     try {
       const { sale } = await commissionDb.createSale(businessId, {
         saleDate,
+        hawalaNumber: hawalaInput.trim(),
         lotId: selectedLot.id,
         buyerId: selectedBuyerId,
-        weightGrams,
-        ratePaisa,
-        rateUnit: isQtyLot ? 'unit' : rateUnit,
+        weightGrams: parchi.baqayaGrams,
+        bagCount: parseInt(bagsInput || '0', 10) || 0,
+        kaantaGrams,
+        bardanaGrams,
+        mazdooriGrams,
+        kaatGrams,
+        extraChargeLabel: extraLabelInput.trim(),
+        extraChargePaisa: extraChargesPaisa,
+        ratePaisa: ratePerManPaisa,
+        rateUnit: 'maund',
         charges: activeChargeInputs,
         paidAmountPaisa,
         paymentMethod,
@@ -217,17 +258,21 @@ export function SalesPosTab({
         createdBy,
       });
 
-      setMaundsInput('');
-      setKgInput('');
-      setTonsInput('');
-      setQtyInput('');
+      setBagsInput('');
+      setKaantaKgInput('');
+      setBardanaKgInput('0');
+      setBardanaEditedManually(false);
+      setMazdooriKgInput('0');
+      setKaatKgInput('0');
+      setExtraLabelInput('');
+      setExtraAmountInput('0');
       setPaidInput('0');
       setNotes('');
       await loadData();
-      Alert.alert('Sale Saved', `Slip ${sale.slipNumber} saved and posted to Khata.`);
+      Alert.alert('Parchi Saved', `Hawala #${sale.hawalaNumber || sale.slipNumber} saved and posted to Khata.`);
       if (onOpenSlip) onOpenSlip(sale.id);
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not save sale.');
+      Alert.alert('Error', err?.message || 'Could not save entry.');
     } finally {
       setSaving(false);
     }
@@ -244,71 +289,75 @@ export function SalesPosTab({
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       <View style={[styles.layout, isDesktop && styles.layoutDesktop]}>
-        {/* Left Panel: Clean Step-by-Step POS */}
+        {/* Left Panel: Exact Parchi / Register Entry */}
         <View style={isDesktop ? styles.leftCol : { gap: 14 }}>
-          {/* Step 1: Buyer */}
           <Card style={styles.card}>
             <View style={styles.stepHeader}>
-              <Text style={[styles.stepTitle, { color: theme.text }]}>1. Select Buyer</Text>
-              <Button title="+ Add Buyer / Stock" size="small" variant="outline" onPress={() => router.push('/commission/lots' as any)} />
+              <Text style={[styles.stepTitle, { color: theme.text }]}>Parchi / Register Entry</Text>
+              <Button title="Inventory / Stock" size="small" variant="outline" onPress={() => router.push('/commission/lots' as any)} />
             </View>
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Input label="Hawala Number" value={hawalaInput} onChangeText={setHawalaInput} placeholder="362" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Date (Tareekh)" value={saleDate} onChangeText={setSaleDate} placeholder="YYYY-MM-DD" />
+              </View>
+            </View>
+
+            {/* Customer Name & Phone */}
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Customer Name & Phone</Text>
             <TextInput
               style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
-              placeholder="Search buyer by name, phone, village..."
+              placeholder="Search customer by name or phone..."
               placeholderTextColor={theme.textMuted}
               value={buyerSearch}
               onChangeText={setBuyerSearch}
             />
-            {filteredBuyers.length === 0 ? (
-              <Text style={{ fontSize: 12, color: theme.textMuted }}>No buyers found. Add a buyer in Inventory.</Text>
-            ) : (
-              <View style={styles.gridCards}>
-                {filteredBuyers.slice(0, 8).map((b) => {
-                  const sel = selectedBuyerId === b.id;
-                  return (
-                    <TouchableOpacity
-                      key={b.id}
-                      onPress={() => setSelectedBuyerId(b.id)}
-                      style={[
-                        styles.pickCard,
-                        {
-                          backgroundColor: sel ? theme.primary : theme.background,
-                          borderColor: sel ? theme.primary : theme.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: sel ? '#FFF' : theme.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>{b.name}</Text>
-                      <Text style={{ color: sel ? '#E5E7EB' : theme.textSecondary, fontSize: 11 }} numberOfLines={1}>
-                        {b.village || b.phone || b.accountNumber}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+            <View style={styles.gridCards}>
+              {filteredBuyers.slice(0, 8).map((b) => {
+                const sel = selectedBuyerId === b.id;
+                return (
+                  <TouchableOpacity
+                    key={b.id}
+                    onPress={() => setSelectedBuyerId(b.id)}
+                    style={[
+                      styles.pickCard,
+                      {
+                        backgroundColor: sel ? theme.primary : theme.background,
+                        borderColor: sel ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: sel ? '#FFF' : theme.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>{b.name}</Text>
+                    <Text style={{ color: sel ? '#E5E7EB' : theme.textSecondary, fontSize: 11 }} numberOfLines={1}>
+                      {b.phone || b.village || b.accountNumber}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {selectedBuyer && (
+              <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 6 }}>
+                Selected: <Text style={{ fontWeight: '700', color: theme.text }}>{selectedBuyer.name}</Text> {selectedBuyer.phone ? `(${selectedBuyer.phone})` : ''}
+              </Text>
             )}
-          </Card>
 
-          {/* Step 2: Product / Lot */}
-          <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 10 }]}>2. Select Stock Lot</Text>
+            {/* Jins Maal (Lot / Commodity) */}
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 12 }]}>Jins Maal (Commodity & Lot)</Text>
             {lots.length === 0 ? (
-              <View style={{ paddingVertical: 12 }}>
-                <Text style={{ color: theme.danger, fontSize: 13, fontWeight: '600' }}>
-                  No stock lots available. Go to Inventory to add stock first.
-                </Text>
-              </View>
+              <Text style={{ color: theme.danger, fontSize: 12, marginBottom: 8 }}>
+                No stock lots available. Add Stock-In in Inventory first.
+              </Text>
             ) : (
               <View style={styles.gridCards}>
                 {lots.map((l) => {
                   const sel = selectedLotId === l.id;
-                  const remLabel = l.trackingMode === 'quantity' ? `${l.remainingGrams} pcs` : formatWeight(l.remainingGrams, maundKg);
                   return (
                     <TouchableOpacity
                       key={l.id}
-                      onPress={() => {
-                        setSelectedLotId(l.id);
-                        setRateUnit(l.trackingMode === 'quantity' ? 'unit' : 'maund');
-                      }}
+                      onPress={() => setSelectedLotId(l.id)}
                       style={[
                         styles.pickCard,
                         {
@@ -321,89 +370,85 @@ export function SalesPosTab({
                         {l.productName} ({l.gradeName})
                       </Text>
                       <Text style={{ color: sel ? '#E5E7EB' : theme.textSecondary, fontSize: 11 }}>
-                        {l.slipNumber} · {remLabel}
+                        {l.slipNumber} · {formatWeight(l.remainingGrams, maundKg)} · {l.bagCount} bags
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
             )}
-          </Card>
 
-          {/* Step 3: Weight / Quantity & Rate */}
-          <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 10 }]}>
-              3. {isQtyLot ? 'Quantity & Rate' : 'Weight & Rate'}
-            </Text>
-            {isQtyLot ? (
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Quantity (Pcs / Bags)" value={qtyInput} onChangeText={setQtyInput} keyboardType="numeric" placeholder="10" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input label="Rate per Unit (PKR)" value={rateInput} onChangeText={setRateInput} keyboardType="numeric" placeholder="4500" />
-                </View>
+            {/* Weight & Deduction Fields in exact order */}
+            <View style={[styles.twoCol, { marginTop: 10 }]}>
+              <View style={{ flex: 1 }}>
+                <Input label="Tadaad Bori (Bags)" value={bagsInput} onChangeText={handleBagsChange} keyboardType="number-pad" placeholder="387" />
               </View>
-            ) : (
-              <>
-                <View style={styles.twoCol}>
-                  <View style={{ flex: 1 }}>
-                    <Input label="Maunds" value={maundsInput} onChangeText={(v) => { setMaundsInput(v); setTonsInput(''); }} keyboardType="numeric" placeholder="12" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Input label="Kg" value={kgInput} onChangeText={(v) => { setKgInput(v); setTonsInput(''); }} keyboardType="numeric" placeholder="15" />
-                  </View>
-                  {rateUnit === 'ton' && (
-                    <View style={{ flex: 1 }}>
-                      <Input label="Tons" value={tonsInput} onChangeText={setTonsInput} keyboardType="numeric" placeholder="1.5" />
-                    </View>
-                  )}
-                </View>
-                <View style={styles.twoCol}>
-                  <View style={{ flex: 1 }}>
-                    <Input label="Rate (PKR)" value={rateInput} onChangeText={setRateInput} keyboardType="numeric" placeholder="4000" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>Rate Unit</Text>
-                    <View style={styles.pillRow}>
-                      {(['maund', 'kg', 'ton'] as RateUnit[]).map((u) => (
-                        <TouchableOpacity
-                          key={u}
-                          onPress={() => setRateUnit(u)}
-                          style={[
-                            styles.chip,
-                            {
-                              flex: 1,
-                              alignItems: 'center',
-                              backgroundColor: rateUnit === u ? theme.primary : theme.background,
-                              borderColor: rateUnit === u ? theme.primary : theme.border,
-                            },
-                          ]}
-                        >
-                          <Text style={{ color: rateUnit === u ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>/{u}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-              </>
-            )}
+              <View style={{ flex: 1 }}>
+                <Input label="Kaanta Wazan (kg)" value={kaantaKgInput} onChangeText={setKaantaKgInput} keyboardType="numeric" placeholder="24200" />
+              </View>
+            </View>
 
-            {weightGrams > 0 && (
-              <Text style={{ fontSize: 12, fontWeight: '700', color: exceedsStock ? theme.danger : theme.primary, marginTop: 4 }}>
-                {exceedsStock ? 'Exceeds available lot stock! ' : ''}
-                {isQtyLot ? `${weightGrams} pcs / bags` : formatWeight(weightGrams, maundKg, settings.language)}
-              </Text>
-            )}
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  label={`Bardana Kaat (kg) [${(bardanaPerBagGrams / 1000).toFixed(2)}/bag]`}
+                  value={bardanaKgInput}
+                  onChangeText={(txt) => {
+                    setBardanaEditedManually(true);
+                    setBardanaKgInput(txt);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="736"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Mazdoori (kg)" value={mazdooriKgInput} onChangeText={setMazdooriKgInput} keyboardType="numeric" placeholder="293" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Kaat (kg, optional)" value={kaatKgInput} onChangeText={setKaatKgInput} keyboardType="numeric" placeholder="0" />
+              </View>
+            </View>
 
-            {/* Collapsible Charges */}
+            {/* Auto-calculated Baqaya & Saafi */}
+            <View style={[styles.calcHighlight, { backgroundColor: theme.background, borderColor: exceedsStock ? theme.danger : theme.border }]}>
+              <View style={styles.calcRowNoBorder}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.textSecondary }}>Baqaya Wazan (kg)</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: exceedsStock ? theme.danger : theme.text }}>
+                  {(parchi.baqayaGrams / 1000).toLocaleString('en-PK')} kg
+                </Text>
+              </View>
+              <View style={styles.calcRowNoBorder}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.textSecondary }}>Saafi Wazan (Man + Kg)</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary }}>
+                  {parchi.saafiMaunds} Man {parchi.saafiKg} Kg
+                </Text>
+              </View>
+              {exceedsStock && (
+                <Text style={{ fontSize: 12, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
+                  Warning: Exceeds available stock ({((selectedLot?.remainingGrams || 0) / 1000).toLocaleString()} kg)!
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Input label={`Rate (PKR per ${maundKg} kg Man)`} value={rateInput} onChangeText={setRateInput} keyboardType="numeric" placeholder="2400" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Optional Extra Charge Label" value={extraLabelInput} onChangeText={setExtraLabelInput} placeholder="e.g. Commission / Expense" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Extra Charge (Rs, optional)" value={extraAmountInput} onChangeText={setExtraAmountInput} keyboardType="numeric" placeholder="0" />
+              </View>
+            </View>
+
+            {/* Optional Commission/Charge Rules */}
             <TouchableOpacity onPress={() => setShowCharges(!showCharges)} style={styles.chargesToggle}>
               <Text style={{ fontSize: 13, fontWeight: '800', color: theme.primary }}>
-                {showCharges ? 'Hide Charges' : 'Edit Commission & Charges'}
+                {showCharges ? 'Hide Charge Rules' : 'Show Configurable Charge Rules'}
               </Text>
               <Ionicons name={showCharges ? 'chevron-up' : 'chevron-down'} size={16} color={theme.primary} />
             </TouchableOpacity>
-
             {showCharges &&
               saleCharges.map((ch, idx) => (
                 <View key={ch.id} style={[styles.chargeRow, { borderColor: theme.border, backgroundColor: theme.background }]}>
@@ -446,14 +491,14 @@ export function SalesPosTab({
           </Card>
         </View>
 
-        {/* Right Panel: Bill Summary & Payment */}
+        {/* Right Panel: Raqam & Payment Summary */}
         <View style={[styles.rightCol, isDesktop && styles.rightColDesktop]}>
           <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 12 }]}>Bill Summary</Text>
+            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 12 }]}>Parchi Calculation</Text>
 
             <View style={[styles.calcRow, { borderBottomColor: theme.border }]}>
-              <Text style={{ color: theme.textSecondary, fontWeight: '600' }}>Gross Amount</Text>
-              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 16 }}>{formatPaisa(breakdown.grossAmountPaisa)}</Text>
+              <Text style={{ color: theme.textSecondary, fontWeight: '600' }}>Raqam (Rs)</Text>
+              <Text style={{ color: theme.text, fontWeight: '800', fontSize: 17 }}>{formatPaisa(parchi.raqamPaisa)}</Text>
             </View>
             {breakdown.charges.filter((c) => c.amountPaisa > 0).map((c) => (
               <View key={c.id} style={[styles.calcRow, { borderBottomColor: theme.border }]}>
@@ -461,19 +506,25 @@ export function SalesPosTab({
                 <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{formatPaisa(c.amountPaisa)}</Text>
               </View>
             ))}
+            {extraChargesPaisa > 0 && (
+              <View style={[styles.calcRow, { borderBottomColor: theme.border }]}>
+                <Text style={{ color: theme.textSecondary, fontSize: 12 }}>{extraLabelInput.trim() || 'Extra Charges'}</Text>
+                <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{formatPaisa(extraChargesPaisa)}</Text>
+              </View>
+            )}
 
             <View style={[styles.totalBox, { backgroundColor: theme.primary + '12', borderColor: theme.primary + '35' }]}>
               <View style={styles.calcRowNoBorder}>
-                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>Total Bill</Text>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 22 }}>{formatPaisa(breakdown.buyerTotalPaisa)}</Text>
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }}>Total (Customer)</Text>
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 22 }}>{formatPaisa(buyerTotalWithExtra)}</Text>
               </View>
               <View style={styles.calcRowNoBorder}>
                 <Text style={{ color: theme.textSecondary, fontSize: 12 }}>Paid Now</Text>
                 <Text style={{ color: theme.success, fontWeight: '700' }}>{formatPaisa(paidAmountPaisa)}</Text>
               </View>
               <View style={styles.calcRowNoBorder}>
-                <Text style={{ color: theme.textSecondary, fontSize: 12 }}>Balance (Lena)</Text>
-                <Text style={{ color: theme.danger, fontWeight: '800' }}>{formatPaisa(breakdown.buyerTotalPaisa - paidAmountPaisa)}</Text>
+                <Text style={{ color: theme.textSecondary, fontSize: 12 }}>Balance (Khata Lena)</Text>
+                <Text style={{ color: theme.danger, fontWeight: '800' }}>{formatPaisa(buyerTotalWithExtra - paidAmountPaisa)}</Text>
               </View>
             </View>
 
@@ -487,7 +538,7 @@ export function SalesPosTab({
             )}
 
             <View style={{ marginTop: 12 }}>
-              <Input label="Cash / Amount Paid Now (PKR)" value={paidInput} onChangeText={setPaidInput} keyboardType="numeric" />
+              <Input label="Amount Paid Now (PKR)" value={paidInput} onChangeText={setPaidInput} keyboardType="numeric" />
               <Text style={[styles.label, { color: theme.textSecondary }]}>Payment Method</Text>
               <View style={styles.pillRow}>
                 {(['cash', 'bank', 'cheque', 'mobile_wallet'] as CommissionPaymentMethod[]).map((pm) => (
@@ -503,16 +554,15 @@ export function SalesPosTab({
                     ]}
                   >
                     <Text style={{ color: paymentMethod === pm ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                      {pm.replace('_', ' ').toUpperCase()}
+                      {pm === 'mobile_wallet' ? 'JAZZCASH / EASYPAISA' : pm.toUpperCase()}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
-              <Input label="Sale Date" value={saleDate} onChangeText={setSaleDate} />
             </View>
 
             <Button
-              title={saving ? 'Saving...' : 'Complete Sale & Print Slip'}
+              title={saving ? 'Saving...' : 'Save Parchi & Print Slip'}
               onPress={handleSaveSale}
               disabled={saving || exceedsStock}
               size="large"
@@ -521,7 +571,7 @@ export function SalesPosTab({
           </Card>
 
           <Card style={styles.card}>
-            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 8 }]}>Recent Sales</Text>
+            <Text style={[styles.stepTitle, { color: theme.text, marginBottom: 8 }]}>Recent Parchis</Text>
             {recentSales.length === 0 ? (
               <Text style={{ color: theme.textSecondary, fontSize: 12 }}>No sales recorded yet.</Text>
             ) : (
@@ -532,8 +582,12 @@ export function SalesPosTab({
                   style={[styles.saleRow, { borderBottomColor: theme.border }]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 13 }}>{s.slipNumber} · {s.buyerName}</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>{s.saleDate} · {s.productName} ({s.gradeName})</Text>
+                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 13 }}>
+                      Hawala #{s.hawalaNumber || s.slipNumber} · {s.buyerName}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>
+                      {s.saleDate} · {s.productName} · {(s.weightGrams / 1000).toLocaleString()} kg
+                    </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={{ fontWeight: '800', color: theme.primary, fontSize: 13 }}>{formatPaisa(s.buyerTotalPaisa)}</Text>
@@ -554,7 +608,7 @@ const styles = StyleSheet.create({
   body: { padding: 16, paddingBottom: 40 },
   layout: { gap: 16 },
   layoutDesktop: { flexDirection: 'row', alignItems: 'flex-start' },
-  leftCol: { flex: 1.35, gap: 14 },
+  leftCol: { flex: 1.4, gap: 14 },
   rightCol: { gap: 14 },
   rightColDesktop: { flex: 1 },
   card: { padding: 16 },
@@ -566,7 +620,8 @@ const styles = StyleSheet.create({
   pickCard: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, borderWidth: 1, minWidth: 150, flexGrow: 1 },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   chip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
-  twoCol: { flexDirection: 'row', gap: 10 },
+  twoCol: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  calcHighlight: { padding: 12, borderRadius: 10, borderWidth: 1, marginVertical: 10, gap: 4 },
   chargesToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, marginTop: 6 },
   chargeRow: { flexDirection: 'row', alignItems: 'center', padding: 8, borderRadius: 8, borderWidth: 1, marginBottom: 6 },
   rateSmallInput: { width: 64, borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, textAlign: 'right', marginRight: 6 },

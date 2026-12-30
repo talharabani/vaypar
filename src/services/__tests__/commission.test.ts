@@ -117,3 +117,27 @@ test('Ledger balance & reversal preserves audit trail and restores exact balance
   assert.equal(balance, toPaisa(49500));
   assert.equal(entries.length, 3);
 });
+
+test('Customer receipt test case: Kaanta 24,200 - Bardana 736 - Mazdoori 293 = 23,171 kg (579 Man 11 Kg), Rate 2,400 => Rs 1,390,260 (+57,927 = 1,448,187)', () => {
+  const { calculateDefaultBardanaGrams, calculateParchiBreakdown } = require('../commissionMath.ts') as typeof import('../commissionMath');
+
+  // Auto bardana: 387 bags * 2.25 kg = 870.75 kg (870,750 g)
+  assert.equal(calculateDefaultBardanaGrams(387, 2250), 870_750);
+
+  // Customer's actual edited bardana = 736 kg
+  const res = calculateParchiBreakdown({
+    kaantaGrams: 24_200 * 1000,
+    bardanaGrams: 736 * 1000,
+    mazdooriGrams: 293 * 1000,
+    kaatGrams: 0,
+    ratePerManPaisa: toPaisa(2400),
+    extraChargesPaisa: toPaisa(57927),
+    maundKg: 40,
+  });
+
+  assert.equal(res.baqayaGrams, 23_171 * 1000);
+  assert.equal(res.saafiMaunds, 579);
+  assert.equal(res.saafiKg, 11);
+  assert.equal(res.raqamPaisa, toPaisa(1_390_260));
+  assert.equal(res.totalPaisa, toPaisa(1_448_187));
+});

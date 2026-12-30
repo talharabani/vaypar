@@ -45,6 +45,7 @@ export interface CommissionLot {
   id: string;
   businessId: string;
   slipNumber: string;
+  hawalaNumber?: string;
   lotDate: string;
   supplierId: string;
   supplierName: string;
@@ -57,6 +58,7 @@ export interface CommissionLot {
   grossGrams: number;
   bagCount: number;
   bardanaDeductionGrams: number;
+  mazdooriDeductionGrams?: number;
   kattDeductionGrams: number;
   netGrams: number;
   remainingGrams: number;
@@ -104,6 +106,8 @@ export interface CommissionSettings {
   nextSaleNumber: number;
   nextPaymentNumber: number;
   nextSettlementNumber: number;
+  bardanaGramsPerBag: number;
+  nextHawalaNumber: number;
   roundingRule: string;
   lastUpdated: string;
 }
@@ -157,6 +161,8 @@ export async function initCommissionTables(): Promise<void> {
       nextSaleNumber INTEGER NOT NULL DEFAULT 1,
       nextPaymentNumber INTEGER NOT NULL DEFAULT 1,
       nextSettlementNumber INTEGER NOT NULL DEFAULT 1,
+      bardanaGramsPerBag INTEGER NOT NULL DEFAULT 2250,
+      nextHawalaNumber INTEGER NOT NULL DEFAULT 1,
       roundingRule TEXT NOT NULL DEFAULT 'half_up_paisa',
       lastUpdated TEXT
     );
@@ -348,8 +354,27 @@ export async function initCommissionTables(): Promise<void> {
       createdBy TEXT DEFAULT '',
       createdAt TEXT
     );
+    CREATE TABLE IF NOT EXISTS commission_bank_transactions (
+      id TEXT PRIMARY KEY,
+      businessId TEXT NOT NULL,
+      txDate TEXT NOT NULL,
+      direction TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      amountPaisa INTEGER NOT NULL,
+      description TEXT DEFAULT '',
+      referenceNo TEXT DEFAULT '',
+      createdBy TEXT DEFAULT '',
+      createdAt TEXT
+    );
   `);
   try {
+    const setCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_settings)');
+    if (!setCols.some((c) => c.name === 'bardanaGramsPerBag')) {
+      await db.execAsync('ALTER TABLE commission_settings ADD COLUMN bardanaGramsPerBag INTEGER NOT NULL DEFAULT 2250;');
+    }
+    if (!setCols.some((c) => c.name === 'nextHawalaNumber')) {
+      await db.execAsync('ALTER TABLE commission_settings ADD COLUMN nextHawalaNumber INTEGER NOT NULL DEFAULT 1;');
+    }
     const prodCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_products)');
     if (!prodCols.some((c) => c.name === 'trackingMode')) {
       await db.execAsync("ALTER TABLE commission_products ADD COLUMN trackingMode TEXT NOT NULL DEFAULT 'weight';");
@@ -357,6 +382,29 @@ export async function initCommissionTables(): Promise<void> {
     const lotCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_lots)');
     if (!lotCols.some((c) => c.name === 'trackingMode')) {
       await db.execAsync("ALTER TABLE commission_lots ADD COLUMN trackingMode TEXT NOT NULL DEFAULT 'weight';");
+    }
+    if (!lotCols.some((c) => c.name === 'hawalaNumber')) {
+      await db.execAsync("ALTER TABLE commission_lots ADD COLUMN hawalaNumber TEXT DEFAULT '';");
+    }
+    if (!lotCols.some((c) => c.name === 'mazdooriDeductionGrams')) {
+      await db.execAsync('ALTER TABLE commission_lots ADD COLUMN mazdooriDeductionGrams INTEGER NOT NULL DEFAULT 0;');
+    }
+    const saleCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_sales)');
+    const saleAddCols: Array<[string, string]> = [
+      ['hawalaNumber', "TEXT DEFAULT ''"],
+      ['buyerPhone', "TEXT DEFAULT ''"],
+      ['bagCount', 'INTEGER DEFAULT 0'],
+      ['kaantaGrams', 'INTEGER DEFAULT 0'],
+      ['bardanaGrams', 'INTEGER DEFAULT 0'],
+      ['mazdooriGrams', 'INTEGER DEFAULT 0'],
+      ['kaatGrams', 'INTEGER DEFAULT 0'],
+      ['extraChargeLabel', "TEXT DEFAULT ''"],
+      ['extraChargePaisa', 'INTEGER DEFAULT 0'],
+    ];
+    for (const [col, def] of saleAddCols) {
+      if (!saleCols.some((c) => c.name === col)) {
+        await db.execAsync(`ALTER TABLE commission_sales ADD COLUMN ${col} ${def};`);
+      }
     }
   } catch (e) {
     console.warn('[CommissionDb] ALTER guard:', e);
@@ -380,10 +428,59 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
         businessId, maundKg, language, slipHeader, slipFooter, slipLogoUri,
         stockInPrefix, salePrefix, paymentPrefix, settlementPrefix,
         nextStockInNumber, nextSaleNumber, nextPaymentNumber, nextSettlementNumber,
-        roundingRule, lastUpdated
-      ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 'half_up_paisa', ?)`,
+        bardanaGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
+      ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 2250, 1, 'half_up_paisa', ?)`,
       [businessId, now]
     );
+  }
+
+  // Ensure the 4 required commodities (Peeli Makai, Wax Makai, Dhaan, Gandum) exist separately.
+  // Map any legacy generic "Makai" item to "Peeli Makai" without deleting old data.
+  const existingProds = await db.getAllAsync<{ id: string; name: string }>(
+    'SELECT id, name FROM commission_products WHERE businessId = ?',
+    [businessId]
+  );
+  const hasPeeli = existingProds.some((p) => p.name.toLowerCase() === 'peeli makai');
+  if (!hasPeeli) {
+    const legacyMakai = existingProds.find(
+      (p) => p.name.toLowerCase() === 'makai' || p.name.toLowerCase().includes('maize (makai')
+    );
+    if (legacyMakai) {
+      await db.runAsync(
+        'UPDATE commission_products SET name = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+        ['Peeli Makai', now, legacyMakai.id, businessId]
+      );
+      await db.runAsync(
+        'UPDATE commission_lots SET productName = ? WHERE productId = ? AND businessId = ?',
+        ['Peeli Makai', legacyMakai.id, businessId]
+      );
+      await db.runAsync(
+        'UPDATE commission_sales SET productName = ? WHERE productId = ? AND businessId = ?',
+        ['Peeli Makai', legacyMakai.id, businessId]
+      );
+    }
+  }
+  const requiredCommodities: Array<[string, number]> = [
+    ['Peeli Makai', 240000],
+    ['Wax Makai', 260000],
+    ['Dhaan', 450000],
+    ['Gandum', 390000],
+  ];
+  const afterProds = await db.getAllAsync<{ name: string }>(
+    'SELECT name FROM commission_products WHERE businessId = ?',
+    [businessId]
+  );
+  const nameSet = new Set(afterProds.map((p) => p.name.toLowerCase()));
+  for (const [cName, cRatePaisa] of requiredCommodities) {
+    if (!nameSet.has(cName.toLowerCase())) {
+      await db.runAsync(
+        `INSERT INTO commission_products (
+          id, businessId, name, category, defaultGradeId, defaultGradeName,
+          trackingMode, ratePaisa, rateUnit, minStockGrams, notes, active, lastUpdated
+        ) VALUES (?, ?, ?, 'Grain', '', 'A', 'weight', ?, 'maund', 0, '', 1, ?)`,
+        [uid('cprd'), businessId, cName, cRatePaisa, now]
+      );
+    }
   }
 
   const gradeCount = await db.getFirstAsync<{ count: number }>(
@@ -460,6 +557,8 @@ export async function saveCommissionSettings(
     ...updates,
     businessId,
     maundKg: Math.max(1, Math.round(updates.maundKg ?? current.maundKg)),
+    bardanaGramsPerBag: Math.max(0, Math.round(updates.bardanaGramsPerBag ?? current.bardanaGramsPerBag ?? 2250)),
+    nextHawalaNumber: Math.max(1, Math.round(updates.nextHawalaNumber ?? current.nextHawalaNumber ?? 1)),
     lastUpdated: now,
   };
 
@@ -468,7 +567,7 @@ export async function saveCommissionSettings(
       maundKg = ?, language = ?, slipHeader = ?, slipFooter = ?, slipLogoUri = ?,
       stockInPrefix = ?, salePrefix = ?, paymentPrefix = ?, settlementPrefix = ?,
       nextStockInNumber = ?, nextSaleNumber = ?, nextPaymentNumber = ?, nextSettlementNumber = ?,
-      roundingRule = ?, lastUpdated = ?
+      bardanaGramsPerBag = ?, nextHawalaNumber = ?, roundingRule = ?, lastUpdated = ?
      WHERE businessId = ?`,
     [
       merged.maundKg,
@@ -484,6 +583,8 @@ export async function saveCommissionSettings(
       merged.nextSaleNumber,
       merged.nextPaymentNumber,
       merged.nextSettlementNumber,
+      merged.bardanaGramsPerBag,
+      merged.nextHawalaNumber,
       merged.roundingRule,
       merged.lastUpdated,
       businessId,
@@ -1126,6 +1227,7 @@ export interface CommissionSale {
   id: string;
   businessId: string;
   slipNumber: string;
+  hawalaNumber?: string;
   settlementSlipNumber: string;
   saleDate: string;
   lotId: string;
@@ -1133,6 +1235,14 @@ export interface CommissionSale {
   ownership: LotOwnership;
   buyerId: string;
   buyerName: string;
+  buyerPhone?: string;
+  bagCount?: number;
+  kaantaGrams?: number;
+  bardanaGrams?: number;
+  mazdooriGrams?: number;
+  kaatGrams?: number;
+  extraChargeLabel?: string;
+  extraChargePaisa?: number;
   farmerId: string;
   farmerName: string;
   productId: string;
@@ -1336,9 +1446,17 @@ export async function createSale(
   businessId: string,
   input: {
     saleDate: string;
+    hawalaNumber?: string;
     lotId: string;
     buyerId: string;
     weightGrams: number;
+    bagCount?: number;
+    kaantaGrams?: number;
+    bardanaGrams?: number;
+    mazdooriGrams?: number;
+    kaatGrams?: number;
+    extraChargeLabel?: string;
+    extraChargePaisa?: number;
     ratePaisa: number;
     rateUnit: RateUnit;
     charges: ChargeInput[];
@@ -1375,7 +1493,9 @@ export async function createSale(
   });
 
   const paidAmountPaisa = Math.max(0, Math.round(input.paidAmountPaisa));
-  const balancePaisa = breakdown.buyerTotalPaisa - paidAmountPaisa;
+  const extraChargePaisa = Math.max(0, Math.round(input.extraChargePaisa ?? 0));
+  const buyerTotalWithExtra = breakdown.buyerTotalPaisa + extraChargePaisa;
+  const balancePaisa = buyerTotalWithExtra - paidAmountPaisa;
   const isConsignment = lot.ownership === 'commission';
   const farmerNetPaisa = isConsignment ? breakdown.farmerNetPaisa : 0;
   const commissionIncomePaisa = breakdown.charges
@@ -1384,34 +1504,39 @@ export async function createSale(
 
   const saleSeq = settings.nextSaleNumber;
   const slipNumber = `${settings.salePrefix}${String(saleSeq).padStart(4, '0')}`;
+  const hawalaSeq = settings.nextHawalaNumber || 1;
+  const hawalaNumber = (input.hawalaNumber || String(hawalaSeq)).trim();
   const settlementSeq = settings.nextSettlementNumber;
   const settlementSlipNumber = isConsignment
     ? `${settings.settlementPrefix}${String(settlementSeq).padStart(4, '0')}`
     : '';
+  const soldBags = Math.max(0, Math.round(input.bagCount ?? 0));
 
   const now = new Date().toISOString();
   const saleId = uid('sal');
 
-  // 1. Deduct stock from lot
+  // 1. Deduct stock from lot (kg and bags)
   await db.runAsync(
-    'UPDATE commission_lots SET remainingGrams = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
-    [lot.remainingGrams - weightGrams, now, lot.id, businessId]
+    'UPDATE commission_lots SET remainingGrams = ?, bagCount = MAX(0, bagCount - ?), lastUpdated = ? WHERE id = ? AND businessId = ?',
+    [lot.remainingGrams - weightGrams, soldBags, now, lot.id, businessId]
   );
 
   // 2. Save sale
   await db.runAsync(
     `INSERT INTO commission_sales (
-      id, businessId, slipNumber, settlementSlipNumber, saleDate, lotId, lotSlipNumber, ownership,
-      buyerId, buyerName, farmerId, farmerName, productId, productName, gradeName,
+      id, businessId, slipNumber, hawalaNumber, settlementSlipNumber, saleDate, lotId, lotSlipNumber, ownership,
+      buyerId, buyerName, buyerPhone, farmerId, farmerName, productId, productName, gradeName,
       weightGrams, maundKgSnapshot, ratePaisa, rateUnit, grossAmountPaisa,
       buyerChargesPaisa, farmerChargesPaisa, shopChargesPaisa, buyerTotalPaisa, farmerNetPaisa,
       commissionIncomePaisa, paidAmountPaisa, balancePaisa, paymentMethod, notes,
+      bagCount, kaantaGrams, bardanaGrams, mazdooriGrams, kaatGrams, extraChargeLabel, extraChargePaisa,
       reversed, createdBy, createdAt, lastUpdated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     [
       saleId,
       businessId,
       slipNumber,
+      hawalaNumber,
       settlementSlipNumber,
       input.saleDate,
       lot.id,
@@ -1419,6 +1544,7 @@ export async function createSale(
       lot.ownership,
       buyer.id,
       buyer.name,
+      buyer.phone || '',
       lot.supplierId,
       lot.supplierName,
       lot.productId,
@@ -1432,13 +1558,20 @@ export async function createSale(
       breakdown.buyerChargesPaisa,
       breakdown.farmerChargesPaisa,
       breakdown.shopChargesPaisa,
-      breakdown.buyerTotalPaisa,
+      buyerTotalWithExtra,
       farmerNetPaisa,
       commissionIncomePaisa,
       paidAmountPaisa,
       balancePaisa,
       input.paymentMethod,
       (input.notes ?? '').trim(),
+      soldBags,
+      Math.max(0, Math.round(input.kaantaGrams ?? weightGrams)),
+      Math.max(0, Math.round(input.bardanaGrams ?? 0)),
+      Math.max(0, Math.round(input.mazdooriGrams ?? 0)),
+      Math.max(0, Math.round(input.kaatGrams ?? 0)),
+      (input.extraChargeLabel ?? '').trim(),
+      extraChargePaisa,
       input.createdBy ?? '',
       now,
       now,
@@ -1496,7 +1629,7 @@ export async function createSale(
     maundKgSnapshot: settings.maundKg,
     ratePaisa: Math.round(input.ratePaisa),
     rateUnit: input.rateUnit,
-    debitPaisa: breakdown.buyerTotalPaisa,
+    debitPaisa: buyerTotalWithExtra,
     creditPaisa: 0,
     createdBy: input.createdBy,
   });
@@ -1543,15 +1676,17 @@ export async function createSale(
     `UPDATE commission_settings SET
       nextSaleNumber = ?,
       nextSettlementNumber = ?,
+      nextHawalaNumber = ?,
       lastUpdated = ?
      WHERE businessId = ?`,
-    [saleSeq + 1, isConsignment ? settlementSeq + 1 : settlementSeq, now, businessId]
+    [saleSeq + 1, isConsignment ? settlementSeq + 1 : settlementSeq, hawalaSeq + 1, now, businessId]
   );
 
   const sale: CommissionSale = {
     id: saleId,
     businessId,
     slipNumber,
+    hawalaNumber,
     settlementSlipNumber,
     saleDate: input.saleDate,
     lotId: lot.id,
@@ -1559,6 +1694,14 @@ export async function createSale(
     ownership: lot.ownership,
     buyerId: buyer.id,
     buyerName: buyer.name,
+    buyerPhone: buyer.phone || '',
+    bagCount: soldBags,
+    kaantaGrams: Math.max(0, Math.round(input.kaantaGrams ?? weightGrams)),
+    bardanaGrams: Math.max(0, Math.round(input.bardanaGrams ?? 0)),
+    mazdooriGrams: Math.max(0, Math.round(input.mazdooriGrams ?? 0)),
+    kaatGrams: Math.max(0, Math.round(input.kaatGrams ?? 0)),
+    extraChargeLabel: (input.extraChargeLabel ?? '').trim(),
+    extraChargePaisa,
     farmerId: lot.supplierId,
     farmerName: lot.supplierName,
     productId: lot.productId,
@@ -1572,7 +1715,7 @@ export async function createSale(
     buyerChargesPaisa: breakdown.buyerChargesPaisa,
     farmerChargesPaisa: breakdown.farmerChargesPaisa,
     shopChargesPaisa: breakdown.shopChargesPaisa,
-    buyerTotalPaisa: breakdown.buyerTotalPaisa,
+    buyerTotalPaisa: buyerTotalWithExtra,
     farmerNetPaisa,
     commissionIncomePaisa,
     paidAmountPaisa,
@@ -1887,4 +2030,218 @@ export async function recordPosCreditSaleToKhata(
     creditPaisa: 0,
     createdBy: input.createdBy || 'pos',
   });
+}
+
+// ─── Bank & Cash Tracking (Section 6) + Weekly Totals (Section 8) ───────────
+
+export type BankChannel = 'cash' | 'bank' | 'jazzcash_easypaisa' | 'cheque';
+
+export interface CommissionBankTransaction {
+  id: string;
+  businessId: string;
+  txDate: string;
+  direction: 'in' | 'out';
+  channel: BankChannel;
+  amountPaisa: number;
+  description: string;
+  referenceNo: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CashAndBankSummary {
+  cashBalancePaisa: number;
+  bankBalancePaisa: number;
+}
+
+export interface WeeklyPeriodTotals {
+  moneyInPaisa: number;
+  moneyOutPaisa: number;
+  purchasesPaisa: number;
+  salesPaisa: number;
+}
+
+export interface WeeklyTotalsReport {
+  currentWeek: WeeklyPeriodTotals;
+  previousWeek: WeeklyPeriodTotals;
+}
+
+export async function recordBankTransaction(
+  businessId: string,
+  input: {
+    txDate: string;
+    direction: 'in' | 'out';
+    channel: BankChannel;
+    amountPaisa: number;
+    description?: string;
+    referenceNo?: string;
+    createdBy?: string;
+  }
+): Promise<CommissionBankTransaction> {
+  await ensureCommissionDefaults(businessId);
+  const amountPaisa = Math.round(input.amountPaisa);
+  if (amountPaisa <= 0) throw new Error('Amount must be greater than 0.');
+  const db = await getDB();
+  const id = uid('bnk');
+  const now = new Date().toISOString();
+
+  await db.runAsync(
+    `INSERT INTO commission_bank_transactions (
+      id, businessId, txDate, direction, channel, amountPaisa, description, referenceNo, createdBy, createdAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      businessId,
+      input.txDate,
+      input.direction,
+      input.channel,
+      amountPaisa,
+      (input.description ?? '').trim(),
+      (input.referenceNo ?? '').trim(),
+      input.createdBy ?? '',
+      now,
+    ]
+  );
+
+  return {
+    id,
+    businessId,
+    txDate: input.txDate,
+    direction: input.direction,
+    channel: input.channel,
+    amountPaisa,
+    description: (input.description ?? '').trim(),
+    referenceNo: (input.referenceNo ?? '').trim(),
+    createdBy: input.createdBy ?? '',
+    createdAt: now,
+  };
+}
+
+export async function getBankTransactions(businessId: string, limit = 100): Promise<CommissionBankTransaction[]> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  return db.getAllAsync<CommissionBankTransaction>(
+    'SELECT * FROM commission_bank_transactions WHERE businessId = ? ORDER BY txDate DESC, createdAt DESC LIMIT ?',
+    [businessId, limit]
+  );
+}
+
+export async function getCashAndBankSummary(businessId: string): Promise<CashAndBankSummary> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+
+  const sales = await db.getAllAsync<{ paidAmountPaisa: number; paymentMethod: string }>(
+    'SELECT paidAmountPaisa, paymentMethod FROM commission_sales WHERE businessId = ? AND reversed = 0',
+    [businessId]
+  );
+  const payments = await db.getAllAsync<{ amountPaisa: number; direction: string; paymentMethod: string }>(
+    'SELECT amountPaisa, direction, paymentMethod FROM commission_payments WHERE businessId = ? AND reversed = 0',
+    [businessId]
+  );
+  const bankTxs = await db.getAllAsync<{ amountPaisa: number; direction: string; channel: string }>(
+    'SELECT amountPaisa, direction, channel FROM commission_bank_transactions WHERE businessId = ?',
+    [businessId]
+  );
+
+  let cashBalancePaisa = 0;
+  let bankBalancePaisa = 0;
+
+  for (const s of sales) {
+    if (s.paidAmountPaisa <= 0) continue;
+    if (s.paymentMethod === 'cash') cashBalancePaisa += s.paidAmountPaisa;
+    else bankBalancePaisa += s.paidAmountPaisa;
+  }
+
+  for (const p of payments) {
+    const sign = p.direction === 'received' ? 1 : -1;
+    if (p.paymentMethod === 'cash') cashBalancePaisa += sign * p.amountPaisa;
+    else bankBalancePaisa += sign * p.amountPaisa;
+  }
+
+  for (const b of bankTxs) {
+    const sign = b.direction === 'in' ? 1 : -1;
+    if (b.channel === 'cash') cashBalancePaisa += sign * b.amountPaisa;
+    else bankBalancePaisa += sign * b.amountPaisa;
+  }
+
+  return { cashBalancePaisa, bankBalancePaisa };
+}
+
+export async function getWeeklyTotals(businessId: string): Promise<WeeklyTotalsReport> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+
+  const today = new Date();
+  const fmt = (d: Date) => d.toISOString().split('T')[0];
+
+  const currStart = new Date(today);
+  currStart.setDate(today.getDate() - 6);
+  const prevEnd = new Date(today);
+  prevEnd.setDate(today.getDate() - 7);
+  const prevStart = new Date(today);
+  prevStart.setDate(today.getDate() - 13);
+
+  const cStart = fmt(currStart);
+  const cEnd = fmt(today);
+  const pStart = fmt(prevStart);
+  const pEnd = fmt(prevEnd);
+
+  const sales = await db.getAllAsync<{ saleDate: string; buyerTotalPaisa: number; paidAmountPaisa: number; farmerNetPaisa: number }>(
+    'SELECT saleDate, buyerTotalPaisa, paidAmountPaisa, farmerNetPaisa FROM commission_sales WHERE businessId = ? AND reversed = 0 AND saleDate >= ?',
+    [businessId, pStart]
+  );
+  const payments = await db.getAllAsync<{ paymentDate: string; direction: string; amountPaisa: number }>(
+    'SELECT paymentDate, direction, amountPaisa FROM commission_payments WHERE businessId = ? AND reversed = 0 AND paymentDate >= ?',
+    [businessId, pStart]
+  );
+  const lots = await db.getAllAsync<{ lotDate: string; netGrams: number; purchaseRatePaisa: number; purchaseRateUnit: string; ownership: string }>(
+    'SELECT lotDate, netGrams, purchaseRatePaisa, purchaseRateUnit, ownership FROM commission_lots WHERE businessId = ? AND lotDate >= ?',
+    [businessId, pStart]
+  );
+  const bankTxs = await db.getAllAsync<{ txDate: string; direction: string; amountPaisa: number }>(
+    'SELECT txDate, direction, amountPaisa FROM commission_bank_transactions WHERE businessId = ? AND txDate >= ?',
+    [businessId, pStart]
+  );
+
+  const empty = (): WeeklyPeriodTotals => ({ moneyInPaisa: 0, moneyOutPaisa: 0, purchasesPaisa: 0, salesPaisa: 0 });
+  const currentWeek = empty();
+  const previousWeek = empty();
+
+  const pick = (dt: string): WeeklyPeriodTotals | null => {
+    if (dt >= cStart && dt <= cEnd) return currentWeek;
+    if (dt >= pStart && dt <= pEnd) return previousWeek;
+    return null;
+  };
+
+  for (const s of sales) {
+    const t = pick(s.saleDate);
+    if (!t) continue;
+    t.salesPaisa += s.buyerTotalPaisa;
+    t.moneyInPaisa += s.paidAmountPaisa;
+    t.purchasesPaisa += s.farmerNetPaisa;
+  }
+
+  for (const p of payments) {
+    const t = pick(p.paymentDate);
+    if (!t) continue;
+    if (p.direction === 'received') t.moneyInPaisa += p.amountPaisa;
+    else t.moneyOutPaisa += p.amountPaisa;
+  }
+
+  for (const b of bankTxs) {
+    const t = pick(b.txDate);
+    if (!t) continue;
+    if (b.direction === 'in') t.moneyInPaisa += b.amountPaisa;
+    else t.moneyOutPaisa += b.amountPaisa;
+  }
+
+  for (const l of lots) {
+    if (l.ownership !== 'own' || l.purchaseRatePaisa <= 0) continue;
+    const t = pick(l.lotDate);
+    if (!t) continue;
+    const denom = l.purchaseRateUnit === 'kg' ? 1000 : 40000;
+    t.purchasesPaisa += Math.round((l.netGrams * l.purchaseRatePaisa) / denom);
+  }
+
+  return { currentWeek, previousWeek };
 }
