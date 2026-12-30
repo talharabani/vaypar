@@ -961,6 +961,20 @@ export default function BillsScreen() {
           } catch (credErr) {
             console.warn('Failed to auto-log credit sale:', credErr);
           }
+        } else if (categoryId === 'commission_shop' && (targetCustomerName.trim() || targetCustomerPhone.trim())) {
+          // Even on Cash sale, ensure customer is saved in Khata parties so future credit bills link automatically
+          try {
+            const bizId = user?.businessId || 'local_business';
+            const existing = await commissionDb.searchParties(bizId, targetCustomerPhone.trim() || targetCustomerName.trim());
+            if (existing.length === 0 && targetCustomerName.trim()) {
+              await commissionDb.upsertParty(bizId, {
+                name: targetCustomerName.trim(),
+                phone: targetCustomerPhone.trim(),
+                role: 'buyer',
+                openingBalancePaisa: 0,
+              });
+            }
+          } catch {}
         }
 
         const mockInvoice: sqlite.Invoice = {

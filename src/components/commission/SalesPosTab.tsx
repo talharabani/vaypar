@@ -95,7 +95,6 @@ export function SalesPosTab({
   const [showCharges, setShowCharges] = useState(false);
 
   // Quick inline New Customer
-  const [quickCustOpen, setQuickCustOpen] = useState(false);
   const [quickCustName, setQuickCustName] = useState('');
   const [quickCustPhone, setQuickCustPhone] = useState('');
 
@@ -237,31 +236,30 @@ export function SalesPosTab({
   const buyerTotalWithExtra = breakdown.buyerTotalPaisa + extraChargesPaisa;
   const exceedsStock = selectedLot ? parchi.baqayaGrams > selectedLot.remainingGrams : false;
 
-  const handleQuickAddCustomer = async () => {
-    if (!quickCustName.trim()) {
-      Alert.alert('Required', 'Customer name is required.');
-      return;
-    }
-    try {
-      const created = await commissionDb.upsertParty(businessId, {
-        name: quickCustName.trim(),
-        phone: quickCustPhone.trim(),
-        role: 'buyer',
-        openingBalancePaisa: 0,
-      });
-      setBuyers((prev) => [...prev, created]);
-      setSelectedBuyerId(created.id);
-      setQuickCustName('');
-      setQuickCustPhone('');
-      setQuickCustOpen(false);
-    } catch {
-      Alert.alert('Error', 'Could not add customer.');
-    }
-  };
-
   const handleSaveSale = async () => {
-    if (!selectedBuyerId) {
-      Alert.alert('Select Customer', 'Please select a customer first.');
+    let targetBuyerId = selectedBuyerId;
+    if (!targetBuyerId && quickCustName.trim()) {
+      const cleanName = quickCustName.trim();
+      const cleanPhone = quickCustPhone.trim();
+      const existing = buyers.find(
+        (b) =>
+          (cleanPhone && b.phone === cleanPhone) ||
+          b.name.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (existing) {
+        targetBuyerId = existing.id;
+      } else {
+        const created = await commissionDb.upsertParty(businessId, {
+          name: cleanName,
+          phone: cleanPhone,
+          role: 'buyer',
+          openingBalancePaisa: 0,
+        });
+        targetBuyerId = created.id;
+      }
+    }
+    if (!targetBuyerId) {
+      Alert.alert('Customer Required', 'Enter Customer Name (or select a buyer) first.');
       return;
     }
     if (!selectedLot) {
@@ -290,7 +288,7 @@ export function SalesPosTab({
         saleDate,
         hawalaNumber: hawalaInput.trim(),
         lotId: selectedLot.id,
-        buyerId: selectedBuyerId,
+        buyerId: targetBuyerId,
         weightGrams: parchi.baqayaGrams,
         bagCount: parseInt(bagsInput || '0', 10) || 0,
         bagType,
@@ -359,62 +357,54 @@ export function SalesPosTab({
               </View>
             </View>
 
-            {/* Customer Name & Phone */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <Text style={[styles.label, { color: theme.textSecondary, marginBottom: 0 }]}>{t('Customer Name & Phone')}</Text>
-              <TouchableOpacity onPress={() => setQuickCustOpen(!quickCustOpen)}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: theme.primary }}>
-                  {quickCustOpen ? 'Close' : '+ New Customer'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {quickCustOpen && (
-              <View style={[styles.calcHighlight, { backgroundColor: theme.background, borderColor: theme.primary, marginBottom: 10 }]}>
-                <View style={styles.twoCol}>
-                  <View style={{ flex: 1 }}>
-                    <Input label="Customer Name" value={quickCustName} onChangeText={setQuickCustName} placeholder="e.g. Zia ur Rehman" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Input label="Phone Number" value={quickCustPhone} onChangeText={setQuickCustPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
-                  </View>
-                </View>
-                <Button title="Save & Select Customer" size="small" onPress={handleQuickAddCustomer} />
+            {/* Customer Name & Phone (direct entry auto-creates Khata, or pick regular buyer) */}
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  label="Customer Name *"
+                  value={quickCustName}
+                  onChangeText={(v) => { setQuickCustName(v); setSelectedBuyerId(''); setBuyerSearch(v); }}
+                  placeholder="e.g. Hammad / Zia ur Rehman"
+                />
               </View>
-            )}
-            <TextInput
-              style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
-              placeholder="Search customer by name or phone..."
-              placeholderTextColor={theme.textMuted}
-              value={buyerSearch}
-              onChangeText={setBuyerSearch}
-            />
-            <View style={styles.gridCards}>
-              {filteredBuyers.slice(0, 8).map((b) => {
-                const sel = selectedBuyerId === b.id;
-                return (
-                  <TouchableOpacity
-                    key={b.id}
-                    onPress={() => setSelectedBuyerId(b.id)}
-                    style={[
-                      styles.pickCard,
-                      {
-                        backgroundColor: sel ? theme.primary : theme.background,
-                        borderColor: sel ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: sel ? '#FFF' : theme.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>{b.name}</Text>
-                    <Text style={{ color: sel ? '#E5E7EB' : theme.textSecondary, fontSize: 11 }} numberOfLines={1}>
-                      {b.phone || b.village || b.accountNumber}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              <View style={{ flex: 1 }}>
+                <Input
+                  label="Phone Number"
+                  value={quickCustPhone}
+                  onChangeText={setQuickCustPhone}
+                  keyboardType="phone-pad"
+                  placeholder="0300-1234567"
+                />
+              </View>
             </View>
-            {selectedBuyer && (
-              <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 6 }}>
-                Selected: <Text style={{ fontWeight: '700', color: theme.text }}>{selectedBuyer.name}</Text> {selectedBuyer.phone ? `(${selectedBuyer.phone})` : ''}
-              </Text>
+            {filteredBuyers.length > 0 && (
+              <View style={styles.gridCards}>
+                {filteredBuyers.slice(0, 6).map((b) => {
+                  const sel = selectedBuyerId === b.id;
+                  return (
+                    <TouchableOpacity
+                      key={b.id}
+                      onPress={() => {
+                        setSelectedBuyerId(b.id);
+                        setQuickCustName(b.name);
+                        setQuickCustPhone(b.phone);
+                      }}
+                      style={[
+                        styles.pickCard,
+                        {
+                          backgroundColor: sel ? theme.primary : theme.background,
+                          borderColor: sel ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: sel ? '#FFF' : theme.text, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>{b.name}</Text>
+                      <Text style={{ color: sel ? '#E5E7EB' : theme.textSecondary, fontSize: 11 }} numberOfLines={1}>
+                        {b.phone || b.village || b.accountNumber}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             )}
 
             {/* Jins Maal (Lot / Commodity) */}
