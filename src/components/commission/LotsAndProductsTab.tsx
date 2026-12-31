@@ -402,41 +402,7 @@ export function LotsAndProductsTab({
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : (
         <View style={{ gap: 14 }}>
-          {/* Only Commodities With Added Stock */}
-          {commoditySummaries.length > 0 && (
-            <Card style={styles.card}>
-              <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
-                {commoditySummaries.map((item) => {
-                  const key = item.name.trim().toLowerCase();
-                  const isSelected = selectedCommodityFilter === key;
-                  const { maunds, kg } = fromGrams(item.remainingGrams, maundKg);
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      onPress={() => setSelectedCommodityFilter(isSelected ? null : key)}
-                      style={[
-                        styles.summaryTile,
-                        {
-                          borderColor: isSelected ? theme.primary : theme.border,
-                          backgroundColor: isSelected ? theme.primary + '12' : theme.background,
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>{item.name}</Text>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: item.remainingGrams > 0 ? theme.primary : theme.textMuted, marginTop: 4 }}>
-                        {(item.remainingGrams / 1000).toLocaleString('en-PK')} kg · {item.totalBags} bags
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
-                        {maunds} Man {kg} Kg · {item.lotCount} {item.lotCount === 1 ? 'purchase' : 'purchases'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </Card>
-          )}
-
-          {/* Zamindar / Commodity Search */}
+          {/* Search + Compact Commodity Totals Filter Bar */}
           {lots.length > 0 && (
             <Card style={styles.card}>
               <TextInput
@@ -444,8 +410,48 @@ export function LotsAndProductsTab({
                 onChangeText={setStockSearch}
                 placeholder="Search by Zamindar name, commodity, or slip #..."
                 placeholderTextColor={theme.textMuted}
-                style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
+                style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background, marginBottom: commoditySummaries.length > 0 ? 10 : 0 }]}
               />
+              {commoditySummaries.length > 0 && (
+                <View style={[styles.pillRow, { marginBottom: 0 }]}>
+                  <TouchableOpacity
+                    onPress={() => setSelectedCommodityFilter(null)}
+                    style={[
+                      styles.smallChip,
+                      {
+                        backgroundColor: !selectedCommodityFilter ? theme.primary : theme.background,
+                        borderColor: !selectedCommodityFilter ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: !selectedCommodityFilter ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                      All ({lots.length})
+                    </Text>
+                  </TouchableOpacity>
+                  {commoditySummaries.map((item) => {
+                    const key = item.name.trim().toLowerCase();
+                    const isSelected = selectedCommodityFilter === key;
+                    const { maunds, kg } = fromGrams(item.remainingGrams, maundKg);
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        onPress={() => setSelectedCommodityFilter(isSelected ? null : key)}
+                        style={[
+                          styles.smallChip,
+                          {
+                            backgroundColor: isSelected ? theme.primary : theme.background,
+                            borderColor: isSelected ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: isSelected ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                          {item.name}: {maunds}m {kg}kg
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </Card>
           )}
 
