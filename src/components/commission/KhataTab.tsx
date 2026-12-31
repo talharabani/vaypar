@@ -390,29 +390,40 @@ export function KhataTab({
               <TouchableOpacity key={p.id} onPress={() => setSelectedParty(p)} activeOpacity={0.8}>
                 <Card style={styles.partyRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>
-                      {p.name} <Text style={{ fontSize: 11, color: theme.accent }}>({p.accountNumber})</Text>
-                    </Text>
-                    <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-                      {p.phone || 'No phone'} {p.village ? `· ${p.village}` : ''} · {p.role.toUpperCase()}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>
+                        {p.name}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accent }}>({p.accountNumber})</Text>
+                      <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSecondary }}>
+                          {p.role === 'farmer' ? 'ZAMINDAR (زمیندار)' : p.role === 'buyer' ? 'CUSTOMER (کسٹمر)' : p.role === 'aarhti' ? 'AARHTIYA (آڑھتی)' : 'BOTH'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 3 }}>
+                      {p.phone || 'No phone'} {p.village ? `· ${p.village}` : ''}
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text
                         style={{
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: '800',
                           color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted,
                         }}
                       >
                         {formatPaisa(Math.abs(p.balancePaisa))}
                       </Text>
-                      <Text style={{ fontSize: 10, color: theme.textMuted }}>
-                        {p.balancePaisa > 0 ? 'Advance / Lena (پیشگی)' : p.balancePaisa < 0 ? 'To Pay (Dena)' : 'Settled'}
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted }}>
+                        {p.balancePaisa > 0 ? 'Lena / Peshgi (لینا)' : p.balancePaisa < 0 ? 'Dena (دینا)' : 'Settled (صاف)'}
                       </Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+                    <View style={{ backgroundColor: theme.primary + '14', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: theme.primary }}>Khata</Text>
+                      <Ionicons name="chevron-forward" size={14} color={theme.primary} />
+                    </View>
                   </View>
                 </Card>
               </TouchableOpacity>
@@ -495,19 +506,19 @@ export function KhataTab({
           {/* Personalized Account Summary */}
           <View style={styles.summaryRow}>
             <Card style={styles.summaryCard}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PURCHASED / NAAM</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM / CASH & PESHGI (نام)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalDebitPaisa)}
               </Text>
             </Card>
             <Card style={styles.summaryCard}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PAID / JAMA</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA / MAAL & WASOOLI (جمع)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalCreditPaisa)}
               </Text>
             </Card>
             <Card style={styles.summaryCard}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>CURRENT BALANCE</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NET KHATA BALANCE (صافی کھاتہ)</Text>
               <Text
                 style={{
                   fontSize: 17,
@@ -533,7 +544,15 @@ export function KhataTab({
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.filterRow}>
-                {(['all', 'sale', 'settlement', 'payment', 'advance', 'manual', 'reversal'] as const).map((et) => (
+                {([
+                  ['all', 'All (سب)'],
+                  ['sale', 'Sale (فروخت)'],
+                  ['settlement', 'Maal / Stock (مال)'],
+                  ['payment', 'Payment (ادائیگی)'],
+                  ['advance', 'Peshgi (پیشگی)'],
+                  ['manual', 'Manual'],
+                  ['reversal', 'Reversal'],
+                ] as const).map(([et, etLabel]) => (
                   <TouchableOpacity
                     key={et}
                     onPress={() => setEntryTypeFilter(et)}
@@ -546,7 +565,7 @@ export function KhataTab({
                     ]}
                   >
                     <Text style={{ color: entryTypeFilter === et ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                      {et.toUpperCase()}
+                      {etLabel}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -733,6 +752,25 @@ export function KhataTab({
             )}
             <Input label="Date (YYYY-MM-DD)" value={payDate} onChangeText={setPayDate} />
             <Input label="Amount (PKR)" value={payAmount} onChangeText={setPayAmount} keyboardType="numeric" placeholder="20000" />
+            {selectedParty && selectedParty.balancePaisa !== 0 && payDirection !== 'advance_peshgi' && (
+              <TouchableOpacity
+                onPress={() => setPayAmount(String(Math.round(Math.abs(selectedParty.balancePaisa) / 100)))}
+                style={{
+                  alignSelf: 'flex-start',
+                  backgroundColor: theme.primary + '15',
+                  borderColor: theme.primary,
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  marginBottom: 10,
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.primary }}>
+                  Fill Full Balance ({formatPaisa(Math.abs(selectedParty.balancePaisa))})
+                </Text>
+              </TouchableOpacity>
+            )}
             <View style={styles.filterRow}>
               {(['cash', 'bank', 'cheque', 'mobile_wallet'] as CommissionPaymentMethod[]).map((pm) => (
                 <TouchableOpacity
