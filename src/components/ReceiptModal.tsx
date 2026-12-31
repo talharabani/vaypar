@@ -60,6 +60,22 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [pendingTarget, setPendingTarget] = useState<'web' | 'app'>('web');
 
+  const isCommissionShop = user?.businessCategory === 'commission_shop' || Boolean((invoice as any)?.mandiDetails);
+
+  const urduParchiHtml = useMemo(() => {
+    if (!isCommissionShop || !invoice || !user) return '';
+    return generatePosUrduMandiSlipHTML(
+      {
+        businessName: user?.businessName || 'کمیشن شاپ',
+        ownerName: user?.name,
+        phone: user?.phone,
+        address: user?.address,
+      },
+      invoice,
+      items
+    );
+  }, [isCommissionShop, invoice, items, user]);
+
   // Generate Receipt Plain Text Layout
   const receiptData = useMemo(() => {
     if (!invoice || !user) return null;
@@ -110,8 +126,13 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
     setIsDirectPrinting(true);
     setPrintSuccess(false);
     try {
-      await printThermalSlip(user, invoice, items, paperWidth);
-      setSuccessMessage(`${paperWidth} Thermal receipt sent to printer!`);
+      if (isCommissionShop && urduParchiHtml) {
+        await printA4Html(urduParchiHtml);
+        setSuccessMessage('Urdu Parchi sent to printer!');
+      } else {
+        await printThermalSlip(user, invoice, items, paperWidth);
+        setSuccessMessage(`${paperWidth} Thermal receipt sent to printer!`);
+      }
       setPrintSuccess(true);
       setTimeout(() => setPrintSuccess(false), 3500);
     } catch (err: any) {
@@ -312,29 +333,41 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
             {/* Grid layout for Web, Stack for Mobile */}
             <View style={styles.flexGrid}>
               
-              {/* Monospace 58mm Paper Roll Preview */}
+              {/* Preview Column: Urdu Parchi for Commission Shop, ESC/POS Roll for others */}
               <View style={styles.previewCol}>
-                <Text style={[styles.colHeader, { color: theme.text }]}>ESC/POS Layout Preview</Text>
-                
-                <View style={styles.paperRoll}>
-                  {/* Jagged Top effect */}
-                  <View style={styles.jaggedBorder} />
-                  
-                  <View style={styles.paperBody}>
-                    {user.logoUri ? (
-                      <View style={{ alignItems: 'center', marginBottom: 10 }}>
-                        <Image
-                          source={{ uri: user.logoUri }}
-                          style={{ width: 68, height: 48, resizeMode: 'contain' }}
-                        />
-                      </View>
-                    ) : null}
-                    {renderedReceiptLines}
+                <Text style={[styles.colHeader, { color: theme.text }]}>
+                  {isCommissionShop ? 'Urdu Parchi Preview' : 'ESC/POS Layout Preview'}
+                </Text>
+
+                {isCommissionShop && Platform.OS === 'web' && urduParchiHtml ? (
+                  <View style={{ borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: theme.border, backgroundColor: '#F3F4F6', height: 430, width: '100%' }}>
+                    <iframe
+                      title="Urdu Parchi Preview"
+                      srcDoc={urduParchiHtml}
+                      style={{ width: '100%', height: '100%', border: 'none' } as any}
+                    />
                   </View>
-                  
-                  {/* Jagged Bottom effect */}
-                  <View style={styles.jaggedBorder} />
-                </View>
+                ) : (
+                  <View style={styles.paperRoll}>
+                    {/* Jagged Top effect */}
+                    <View style={styles.jaggedBorder} />
+                    
+                    <View style={styles.paperBody}>
+                      {user.logoUri ? (
+                        <View style={{ alignItems: 'center', marginBottom: 10 }}>
+                          <Image
+                            source={{ uri: user.logoUri }}
+                            style={{ width: 68, height: 48, resizeMode: 'contain' }}
+                          />
+                        </View>
+                      ) : null}
+                      {renderedReceiptLines}
+                    </View>
+                    
+                    {/* Jagged Bottom effect */}
+                    <View style={styles.jaggedBorder} />
+                  </View>
+                )}
               </View>
 
               {/* Hardware Actions Column */}
@@ -433,27 +466,6 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
                         style={{ flex: 0.8 }}
                       />
                     </View>
-                    {(user?.businessCategory === 'commission_shop' || (invoice as any).mandiDetails) && (
-                      <Button
-                        title="Urdu Parchi (Template)"
-                        variant="outline"
-                        size="medium"
-                        icon={<Ionicons name="document-text-outline" size={16} color={theme.primary} />}
-                        onPress={() => {
-                          const html = generatePosUrduMandiSlipHTML(
-                            {
-                              businessName: user?.businessName || 'کمیشن شاپ',
-                              ownerName: user?.name,
-                              phone: user?.phone,
-                              address: user?.address,
-                            },
-                            invoice,
-                            items
-                          );
-                          printA4Html(html);
-                        }}
-                      />
-                    )}
                   </View>
 
                   {printSuccess && (
