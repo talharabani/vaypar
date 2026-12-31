@@ -510,7 +510,7 @@ export function KhataTab({
                   <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance</Text>
                   <Text style={[styles.th, { flex: 0.7, textAlign: 'right', color: theme.textSecondary }]}>Action</Text>
                 </View>
-                {entries.map((e) => (
+                {entries.slice().reverse().map((e) => (
                   <View key={e.id} style={[styles.tableRow, { borderBottomColor: theme.border }]}>
                     <View style={{ flex: 1.1 }}>
                       <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{e.entryDate}</Text>
@@ -558,7 +558,7 @@ export function KhataTab({
                 ))}
               </View>
             ) : (
-              entries.map((e) => (
+              entries.slice().reverse().map((e) => (
                 <View key={e.id} style={[styles.entryRow, { borderBottomColor: theme.border }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>

@@ -935,9 +935,23 @@ export default function BillsScreen() {
     }
 
     // Final stock validation check
-    for (const item of invoiceItems) {
+    for (const item of invoiceItems as any[]) {
       if (item.productId && item.productId.startsWith('custom_')) {
         continue; // Manual custom items do not require stock deduction from database
+      }
+      if (item.productId && item.productId.startsWith('clot_')) {
+        const commName = String(item._commissionProductName || '').trim().toLowerCase();
+        const availGrams = commissionLots
+          .filter((l) => l.remainingGrams > 0 && l.productName.trim().toLowerCase() === commName)
+          .reduce((sum, l) => sum + l.remainingGrams, 0);
+        if ((item._weightGrams || 0) > availGrams) {
+          Alert.alert(
+            'Insufficient Stock',
+            `Available stock for "${item.productName}" is ${(availGrams / 1000).toLocaleString('en-PK')} kg.`
+          );
+          return;
+        }
+        continue;
       }
       const dbProduct = products.find(p => p.id === item.productId);
       if (!dbProduct) {
