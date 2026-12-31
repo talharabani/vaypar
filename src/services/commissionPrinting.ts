@@ -12,6 +12,7 @@ import type {
   CommissionSettings,
 } from './commissionDb';
 import { formatPaisa, formatWeight } from './commissionMath';
+import { MANDI_FIELD_IMG, MANDI_SACKS_IMG, MANDI_WHEAT_IMG } from './mandiSlipImages';
 
 export interface ShopPrintInfo {
   businessName: string;
@@ -140,46 +141,55 @@ function generateUrduMandiTemplateHTML(params: {
     }
     .top-banner {
       position: relative;
-      padding: 18px 22px 14px 22px;
+      padding: 18px 22px 16px 22px;
       border-bottom: 3px solid #15803D;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 16px;
-      background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%);
+      background: linear-gradient(135deg, #FFFFFF 55%, #F0FDF4 100%);
+      overflow: hidden;
     }
     .corner-art {
       display: flex;
       align-items: center;
-      gap: 8px;
-      background: linear-gradient(135deg, #84CC16, #15803D);
-      padding: 10px 14px;
-      border-radius: 14px;
-      box-shadow: 0 3px 10px rgba(21,128,61,0.22);
+      gap: 10px;
+      background: linear-gradient(135deg, #84CC16 0%, #16A34A 55%, #14532D 100%);
+      padding: 12px 18px 16px 16px;
+      border-bottom-right-radius: 60px;
+      border-top-left-radius: 10px;
+      box-shadow: 0 4px 14px rgba(21,128,61,0.28);
+      border: 2px solid #DCFCE7;
     }
     .emblem {
-      width: 42px;
-      height: 42px;
+      width: 54px;
+      height: 54px;
       border-radius: 50%;
       background: #FFFFFF;
-      border: 2px solid #FEF08A;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 20px;
+      border: 2.5px solid #FEF08A;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+      flex-shrink: 0;
+    }
+    .emblem img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     .biz-block { flex: 1; text-align: right; }
     .biz-name {
-      font-size: 26px;
+      font-size: 27px;
       font-weight: 800;
       color: #B91C1C;
-      line-height: 1.4;
+      line-height: 1.65;
       margin: 0;
     }
     .biz-sub {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
       color: #166534;
+      line-height: 1.7;
       margin-top: 2px;
     }
     .prop-row {
@@ -187,56 +197,70 @@ function generateUrduMandiTemplateHTML(params: {
       flex-wrap: wrap;
       gap: 14px;
       font-size: 12.5px;
-      margin-top: 6px;
+      line-height: 1.7;
+      margin-top: 4px;
       color: #1F2937;
     }
     .address-pill {
       margin-top: 8px;
       background: #14532D;
       color: #FFFFFF;
-      padding: 5px 14px;
+      padding: 5px 16px;
       border-radius: 20px;
       font-size: 12px;
       font-weight: 700;
+      line-height: 1.6;
       display: inline-block;
     }
     .meta-bar {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 8px 18px;
+      gap: 10px 20px;
       padding: 12px 22px;
       background: #F9FAFB;
       border-bottom: 1.5px solid #D1D5DB;
       font-size: 13.5px;
+      line-height: 1.7;
     }
     .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
     .meta-label { font-weight: 700; color: #374151; }
     .meta-val { font-weight: 800; color: #111827; }
     .watermark {
       position: absolute;
-      top: 56%;
+      top: 58%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 86px;
-      opacity: 0.045;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      overflow: hidden;
+      opacity: 0.06;
       pointer-events: none;
       user-select: none;
+      border: 3px solid #166534;
     }
-    .content { padding: 14px 22px 20px 22px; position: relative; z-index: 1; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .watermark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: grayscale(30%);
+    }
+    .content { padding: 16px 22px 20px 22px; position: relative; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.75; }
     th {
       background: #1F2937;
       color: #FFFFFF;
-      padding: 8px 12px;
+      padding: 9px 12px;
       text-align: right;
       font-weight: 700;
     }
     th.val-col { text-align: left; }
     td {
-      border-bottom: 1px solid #D1D5DB;
-      padding: 7px 12px;
+      border-bottom: 1px solid #E5E7EB;
+      padding: 8px 12px;
       color: #111827;
     }
+    tbody tr:nth-child(even) { background: #FAFAFA; }
     td.val-col {
       text-align: left;
       font-weight: 700;
@@ -285,7 +309,7 @@ function generateUrduMandiTemplateHTML(params: {
 </head>
 <body>
   <div class="pad">
-    <div class="watermark">🌾</div>
+    <div class="watermark"><img src="${MANDI_WHEAT_IMG}" alt="" /></div>
     <div class="top-banner">
       <div class="biz-block">
         <h1 class="biz-name">${bizTitle}</h1>
@@ -297,9 +321,9 @@ function generateUrduMandiTemplateHTML(params: {
         <div class="address-pill">${addr}</div>
       </div>
       <div class="corner-art" title="Commission Shop">
-        <div class="emblem">🌾</div>
-        <div class="emblem">🌽</div>
-        <div class="emblem">⚖️</div>
+        <div class="emblem"><img src="${MANDI_WHEAT_IMG}" alt="Wheat" /></div>
+        <div class="emblem"><img src="${MANDI_SACKS_IMG}" alt="Mandi" /></div>
+        <div class="emblem"><img src="${MANDI_FIELD_IMG}" alt="Farm" /></div>
       </div>
     </div>
 
@@ -550,20 +574,21 @@ export function generatePaymentSlipHTML(
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, sans-serif; margin: 0; padding: 18px; background: #F3F4F6; color: #111827; direction: rtl; }
     .pad { max-width: 720px; margin: 0 auto; background: #FFFFFF; border: 2px solid #166534; border-radius: 10px; overflow: hidden; position: relative; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
-    .top-banner { padding: 18px 22px 14px 22px; border-bottom: 3px solid #15803D; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%); }
-    .corner-art { display: flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #84CC16, #15803D); padding: 10px 14px; border-radius: 14px; }
-    .emblem { width: 38px; height: 38px; border-radius: 50%; background: #FFFFFF; border: 2px solid #FEF08A; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .top-banner { padding: 18px 22px 16px 22px; border-bottom: 3px solid #15803D; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; background: linear-gradient(135deg, #FFFFFF 55%, #F0FDF4 100%); overflow: hidden; }
+    .corner-art { display: flex; align-items: center; gap: 10px; background: linear-gradient(135deg, #84CC16 0%, #16A34A 55%, #14532D 100%); padding: 12px 18px 16px 16px; border-bottom-right-radius: 60px; border-top-left-radius: 10px; box-shadow: 0 4px 14px rgba(21,128,61,0.28); border: 2px solid #DCFCE7; }
+    .emblem { width: 52px; height: 52px; border-radius: 50%; background: #FFFFFF; border: 2.5px solid #FEF08A; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.22); flex-shrink: 0; }
+    .emblem img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .biz-block { flex: 1; text-align: right; }
-    .biz-name { font-size: 24px; font-weight: 800; color: #B91C1C; margin: 0; }
-    .biz-sub { font-size: 13px; font-weight: 700; color: #166534; margin-top: 2px; }
-    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-top: 6px; color: #1F2937; }
-    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 4px 12px; border-radius: 20px; font-size: 11.5px; font-weight: 700; display: inline-block; }
-    .meta-bar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 18px; padding: 12px 22px; background: #F9FAFB; border-bottom: 1.5px solid #D1D5DB; font-size: 13.5px; }
+    .biz-name { font-size: 26px; font-weight: 800; color: #B91C1C; line-height: 1.65; margin: 0; }
+    .biz-sub { font-size: 13.5px; font-weight: 700; color: #166534; line-height: 1.7; margin-top: 2px; }
+    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; line-height: 1.7; margin-top: 4px; color: #1F2937; }
+    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 5px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; line-height: 1.6; display: inline-block; }
+    .meta-bar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 20px; padding: 12px 22px; background: #F9FAFB; border-bottom: 1.5px solid #D1D5DB; font-size: 13.5px; line-height: 1.7; }
     .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
     .meta-label { font-weight: 700; color: #374151; }
     .meta-val { font-weight: 800; color: #111827; }
     .content { padding: 16px 22px 20px 22px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.75; }
     th { background: #1F2937; color: #FFFFFF; padding: 8px 12px; text-align: right; }
     th.val-col { text-align: left; }
     td { border-bottom: 1px solid #D1D5DB; padding: 8px 12px; }
@@ -587,7 +612,11 @@ export function generatePaymentSlipHTML(
         </div>
         <div class="address-pill">${addr}</div>
       </div>
-      <div class="corner-art"><div class="emblem">🌾</div><div class="emblem">⚖️</div></div>
+      <div class="corner-art">
+        <div class="emblem"><img src="${MANDI_WHEAT_IMG}" alt="Wheat" /></div>
+        <div class="emblem"><img src="${MANDI_SACKS_IMG}" alt="Mandi" /></div>
+        <div class="emblem"><img src="${MANDI_FIELD_IMG}" alt="Farm" /></div>
+      </div>
     </div>
     <div class="meta-bar">
       <div class="meta-item"><span class="meta-label">سلپ نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(payment.slipNumber)}</span></div>
@@ -696,64 +725,84 @@ export function generateKhataStatementHTML(
     }
     .watermark {
       position: absolute;
-      top: 56%;
+      top: 58%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 90px;
-      opacity: 0.04;
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      overflow: hidden;
+      opacity: 0.055;
       pointer-events: none;
+      border: 3px solid #166534;
+    }
+    .watermark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: grayscale(30%);
     }
     .top-banner {
-      padding: 18px 22px 14px 22px;
+      padding: 18px 22px 16px 22px;
       border-bottom: 3px solid #15803D;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 16px;
-      background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%);
+      background: linear-gradient(135deg, #FFFFFF 55%, #F0FDF4 100%);
+      overflow: hidden;
     }
     .corner-art {
       display: flex;
       align-items: center;
-      gap: 8px;
-      background: linear-gradient(135deg, #84CC16, #15803D);
-      padding: 10px 14px;
-      border-radius: 14px;
-      box-shadow: 0 3px 10px rgba(21,128,61,0.22);
+      gap: 10px;
+      background: linear-gradient(135deg, #84CC16 0%, #16A34A 55%, #14532D 100%);
+      padding: 12px 18px 16px 16px;
+      border-bottom-right-radius: 60px;
+      border-top-left-radius: 10px;
+      box-shadow: 0 4px 14px rgba(21,128,61,0.28);
+      border: 2px solid #DCFCE7;
     }
     .emblem {
-      width: 40px;
-      height: 40px;
+      width: 54px;
+      height: 54px;
       border-radius: 50%;
       background: #FFFFFF;
-      border: 2px solid #FEF08A;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 19px;
+      border: 2.5px solid #FEF08A;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+      flex-shrink: 0;
+    }
+    .emblem img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     .biz-block { flex: 1; text-align: right; }
-    .biz-name { font-size: 26px; font-weight: 800; color: #B91C1C; line-height: 1.4; margin: 0; }
-    .biz-sub { font-size: 13px; font-weight: 700; color: #166534; margin-top: 2px; }
-    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; margin-top: 6px; color: #1F2937; }
-    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block; }
+    .biz-name { font-size: 27px; font-weight: 800; color: #B91C1C; line-height: 1.65; margin: 0; }
+    .biz-sub { font-size: 13.5px; font-weight: 700; color: #166534; line-height: 1.7; margin-top: 2px; }
+    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; line-height: 1.7; margin-top: 4px; color: #1F2937; }
+    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 5px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; line-height: 1.6; display: inline-block; }
     .meta-bar {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 8px 18px;
+      gap: 10px 20px;
       padding: 12px 22px;
       background: #F9FAFB;
       border-bottom: 1.5px solid #D1D5DB;
       font-size: 13.5px;
+      line-height: 1.7;
     }
     .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
     .meta-label { font-weight: 700; color: #374151; }
     .meta-val { font-weight: 800; color: #111827; }
-    .content { padding: 14px 22px 20px 22px; position: relative; z-index: 1; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th { background: #1F2937; color: #FFFFFF; padding: 8px 10px; text-align: right; font-weight: 700; }
+    .content { padding: 16px 22px 20px 22px; position: relative; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.75; }
+    th { background: #1F2937; color: #FFFFFF; padding: 9px 10px; text-align: right; font-weight: 700; }
     th.num { text-align: left; }
-    td { border-bottom: 1px solid #D1D5DB; padding: 7px 10px; color: #111827; }
+    td { border-bottom: 1px solid #E5E7EB; padding: 8px 10px; color: #111827; }
+    tbody tr:nth-child(even) { background: #FAFAFA; }
     td.num { text-align: left; font-weight: 700; direction: ltr; font-family: 'Inter', Tahoma, sans-serif; }
     .summary-grid {
       display: grid;
@@ -802,7 +851,7 @@ export function generateKhataStatementHTML(
 </head>
 <body>
   <div class="pad">
-    <div class="watermark">🌾</div>
+    <div class="watermark"><img src="${MANDI_WHEAT_IMG}" alt="" /></div>
     <div class="top-banner">
       <div class="biz-block">
         <h1 class="biz-name">${bizTitle}</h1>
@@ -814,9 +863,9 @@ export function generateKhataStatementHTML(
         <div class="address-pill">${addr}</div>
       </div>
       <div class="corner-art">
-        <div class="emblem">🌾</div>
-        <div class="emblem">🌽</div>
-        <div class="emblem">⚖️</div>
+        <div class="emblem"><img src="${MANDI_WHEAT_IMG}" alt="Wheat" /></div>
+        <div class="emblem"><img src="${MANDI_SACKS_IMG}" alt="Mandi" /></div>
+        <div class="emblem"><img src="${MANDI_FIELD_IMG}" alt="Farm" /></div>
       </div>
     </div>
 
