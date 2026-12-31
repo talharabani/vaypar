@@ -54,6 +54,7 @@ export function PayablesTab({
   const [newAmount, setNewAmount] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [newDueDate, setNewDueDate] = useState('');
 
   const loadPayables = useCallback(async () => {
     setLoading(true);
@@ -151,14 +152,18 @@ export function PayablesTab({
         entryDate: newDate,
         type: 'credit',
         amountPaisa: toPaisa(amt),
-        description: newDesc.trim() || 'Payable / Udhar Taken',
+        description: `${newDesc.trim() || 'Payable / Udhar Taken'}${newDueDate.trim() ? ` · Due: ${newDueDate.trim()}` : ''}`,
         createdBy,
       });
+      if (newDueDate.trim()) {
+        await commissionDb.setPartyDueDate(businessId, party.id, newDueDate.trim());
+      }
       setAddModalOpen(false);
       setNewName('');
       setNewPhone('');
       setNewAmount('');
       setNewDesc('');
+      setNewDueDate('');
       await loadPayables();
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Could not add payable.');
@@ -223,6 +228,26 @@ export function PayablesTab({
                     <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
                       {p.accountNumber} · {p.role.toUpperCase()} {p.phone ? `· ${p.phone}` : ''} {p.village ? `· ${p.village}` : ''}
                     </Text>
+                    {p.dueDate ? (() => {
+                      const todayStr = new Date().toISOString().split('T')[0];
+                      const isOverdue = p.dueDate <= todayStr;
+                      return (
+                        <View style={{
+                          alignSelf: 'flex-start',
+                          marginTop: 5,
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 6,
+                          backgroundColor: isOverdue ? theme.danger + '18' : theme.warning + '18',
+                          borderWidth: 1,
+                          borderColor: isOverdue ? theme.danger + '50' : theme.warning + '50',
+                        }}>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: isOverdue ? theme.danger : theme.warning }}>
+                            Payment Due: {p.dueDate}{isOverdue ? ' (Due / Overdue)' : ''}
+                          </Text>
+                        </View>
+                      );
+                    })() : null}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textMuted }}>TO PAY (DENA)</Text>
@@ -340,6 +365,7 @@ export function PayablesTab({
               <Input label="Person / Supplier Name *" value={newName} onChangeText={setNewName} placeholder="e.g. Haji Akram" />
               <Input label="Phone" value={newPhone} onChangeText={setNewPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
               <Input label="Date (YYYY-MM-DD)" value={newDate} onChangeText={setNewDate} />
+              <Input label="Payment Due Date (ادائیگی کی تاریخ)" value={newDueDate} onChangeText={setNewDueDate} placeholder="YYYY-MM-DD (e.g. 2027-01-10)" />
               <Input label="Amount Owed / Dena (PKR) *" value={newAmount} onChangeText={setNewAmount} keyboardType="numeric" placeholder="50000" />
               <Input label="Reason / Details" value={newDesc} onChangeText={setNewDesc} placeholder="e.g. Wheat stock credit / Cash loan" />
             </ScrollView>

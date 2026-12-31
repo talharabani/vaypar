@@ -21,6 +21,7 @@ export interface CommissionParty {
   openingBalancePaisa: number;
   balancePaisa: number;
   notes: string;
+  dueDate?: string;
   active: number;
   lastUpdated: string;
 }
@@ -37,6 +38,7 @@ export interface CommissionProduct {
   rateUnit: RateUnit;
   minStockGrams: number;
   notes: string;
+  dueDate?: string;
   active: number;
   lastUpdated: string;
 }
@@ -210,6 +212,7 @@ export async function initCommissionTables(): Promise<void> {
       openingBalancePaisa INTEGER NOT NULL DEFAULT 0,
       balancePaisa INTEGER NOT NULL DEFAULT 0,
       notes TEXT DEFAULT '',
+      dueDate TEXT DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
       lastUpdated TEXT
     );
@@ -226,6 +229,7 @@ export async function initCommissionTables(): Promise<void> {
       rateUnit TEXT NOT NULL DEFAULT 'maund',
       minStockGrams INTEGER NOT NULL DEFAULT 0,
       notes TEXT DEFAULT '',
+      dueDate TEXT DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
       lastUpdated TEXT
     );
@@ -424,6 +428,10 @@ export async function initCommissionTables(): Promise<void> {
       if (!saleCols.some((c) => c.name === col)) {
         await db.execAsync(`ALTER TABLE commission_sales ADD COLUMN ${col} ${def};`);
       }
+    }
+    const partyCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(commission_parties)');
+    if (!partyCols.some((c) => c.name === 'dueDate')) {
+      await db.execAsync("ALTER TABLE commission_parties ADD COLUMN dueDate TEXT DEFAULT '';");
     }
   } catch (e) {
     console.warn('[CommissionDb] ALTER guard:', e);
@@ -800,6 +808,19 @@ export async function searchParties(businessId: string, query: string): Promise<
        AND (name LIKE ? OR phone LIKE ? OR accountNumber LIKE ? OR village LIKE ?)
      ORDER BY lastUpdated DESC, createdAt DESC`,
     [businessId, q, q, q, q]
+  );
+}
+
+export async function setPartyDueDate(
+  businessId: string,
+  partyId: string,
+  dueDate: string
+): Promise<void> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  await db.runAsync(
+    'UPDATE commission_parties SET dueDate = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+    [dueDate.trim(), new Date().toISOString(), partyId, businessId]
   );
 }
 

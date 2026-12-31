@@ -99,6 +99,7 @@ export function LotsAndProductsTab({
   const [kaatKg, setKaatKg] = useState('0');
   const [purchaseRate, setPurchaseRate] = useState('');
   const [paidNow, setPaidNow] = useState('0');
+  const [paymentDueDate, setPaymentDueDate] = useState('');
   const [payMethod, setPayMethod] = useState<CommissionPaymentMethod>('cash');
   const [vehicleNo, setVehicleNo] = useState('');
   const [notes, setNotes] = useState('');
@@ -157,6 +158,7 @@ export function LotsAndProductsTab({
     setKaatKg('0');
     setPurchaseRate('');
     setPaidNow('0');
+    setPaymentDueDate('');
     setPayMethod('cash');
     setVehicleNo('');
     setNotes('');
@@ -296,12 +298,13 @@ export function LotsAndProductsTab({
       // If Farmer/Zamindar & purchase total > 0, credit Farmer Khata (and record Paid Now if > 0)
       if (supplierId && calc.raqamPaisa > 0) {
         const remainingDena = Math.max(0, calc.raqamPaisa - paidPaisa);
+        const dueNote = remainingDena > 0 && paymentDueDate.trim() ? ` · Due: ${paymentDueDate.trim()}` : '';
         await commissionDb.addManualLedgerEntry(businessId, {
           partyId: supplierId,
           entryDate: lotDate,
           type: 'credit',
           amountPaisa: calc.raqamPaisa,
-          description: `Stock Purchase ${lot.slipNumber} — ${product.name} (${calc.saafiMaunds} Man ${calc.saafiKg} Kg · Paid ${formatPaisa(paidPaisa)} · Remaining ${formatPaisa(remainingDena)})`,
+          description: `Stock Purchase ${lot.slipNumber} — ${product.name} (${calc.saafiMaunds} Man ${calc.saafiKg} Kg · Paid ${formatPaisa(paidPaisa)} · Remaining ${formatPaisa(remainingDena)}${dueNote})`,
           productName: product.name,
           gradeName: lotGradeName,
           weightGrams: calc.baqayaGrams,
@@ -321,6 +324,9 @@ export function LotsAndProductsTab({
             notes: `Paid on purchase ${lot.slipNumber}`,
             createdBy,
           });
+        }
+        if (remainingDena > 0 && paymentDueDate.trim()) {
+          await commissionDb.setPartyDueDate(businessId, supplierId, paymentDueDate.trim());
         }
       }
 
@@ -814,9 +820,16 @@ export function LotsAndProductsTab({
                       <Input label={`Purchase Rate (per ${maundKg}kg Man)`} value={purchaseRate} onChangeText={setPurchaseRate} keyboardType="numeric" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Input label="Paid Now to Zamindar (PKR)" value={paidNow} onChangeText={setPaidNow} keyboardType="numeric" />
+                      <Input label="Paid Now (PKR)" value={paidNow} onChangeText={setPaidNow} keyboardType="numeric" />
                     </View>
                   </View>
+
+                  <Input
+                    label="Payment Due Date (ادائیگی کی تاریخ)"
+                    value={paymentDueDate}
+                    onChangeText={setPaymentDueDate}
+                    placeholder="YYYY-MM-DD (e.g. 2027-01-10)"
+                  />
 
                   {calc.raqamPaisa > 0 && (
                     <View style={[styles.netPreview, { backgroundColor: theme.background, borderColor: theme.border, marginBottom: 10 }]}>
