@@ -1141,10 +1141,10 @@ export default function DashboardScreen() {
       ];
     } else if (categoryId === 'commission_shop') {
       actions = [
-        { label: 'POS / Billing', icon: 'cart', route: '/bills', color: theme.primary },
-        { label: 'Stock / Maal', icon: 'cube', route: '/commission/lots', color: theme.secondary },
-        { label: 'Khata Ledger', icon: 'book', route: '/commission/khata', color: theme.success },
-        { label: 'Payables (Dena)', icon: 'cash', route: '/commission/payables', color: theme.danger },
+        { label: '1. مال خریدیں (Stock)', icon: 'cube', route: '/commission/lots', color: theme.secondary },
+        { label: '2. بل بنائیں (POS)', icon: 'cart', route: '/bills', color: theme.primary },
+        { label: '3. کھاتہ / پیشگی', icon: 'book', route: '/commission/khata', color: theme.success },
+        { label: '4. دینا (Payables)', icon: 'cash', route: '/commission/payables', color: theme.danger },
       ];
     } else {
       // General / Retail
@@ -1555,6 +1555,50 @@ export default function DashboardScreen() {
             visible={drawerVisible}
             onClose={() => setDrawerVisible(false)}
           />
+
+          {/* Quick 1-2-3-4 Flow Bar for Commission Shop */}
+          {categoryId === 'commission_shop' && (
+            <View style={{ marginBottom: 14 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {[
+                  { step: '1', title: 'مال خریدیں (Buy Stock)', sub: 'زمیندار سے گندم/اناج درج کریں', route: '/commission/lots', color: '#0F766E', icon: 'cube-outline' as const },
+                  { step: '2', title: 'بل / پرچی بنائیں (Create Bill)', sub: 'گاہک کو مال بیچیں اور پرچی نکالیں', route: '/bills', color: '#1D4ED8', icon: 'receipt-outline' as const },
+                  { step: '3', title: 'کھاتہ / پیشگی (Khata)', sub: 'حساب، پیشگی اور اردو پرچی', route: '/commission/khata', color: '#15803D', icon: 'book-outline' as const },
+                  { step: '4', title: 'واجب الادا (Payables)', sub: 'زمینداروں کے باقی پیسے دیں', route: '/commission/payables', color: '#B91C1C', icon: 'cash-outline' as const },
+                ].map((q) => (
+                  <TouchableOpacity
+                    key={q.step}
+                    onPress={() => router.push(q.route as any)}
+                    activeOpacity={0.85}
+                    style={{
+                      flex: 1,
+                      minWidth: 200,
+                      backgroundColor: theme.backgroundElement,
+                      borderColor: theme.border,
+                      borderWidth: 1,
+                      borderRadius: 14,
+                      padding: 12,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: q.color + '18', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name={q.icon} size={18} color={q.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }} numberOfLines={1}>
+                        {q.step}. {q.title}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 1 }} numberOfLines={1}>
+                        {q.sub}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
 
           {/* Dynamic Industry KPI Metric Cards (4 Vault Cards) */}
           <View nativeID="tour-metrics" testID="tour-metrics">

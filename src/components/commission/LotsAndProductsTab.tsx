@@ -455,10 +455,15 @@ export function LotsAndProductsTab({
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
-        <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>
-          Commodity Stock (Jins Maal)
-        </Text>
-        <Button title="+ Buy / Add Stock" size="small" onPress={openBuyStockModal} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>
+            Stock & Maal (خریداری و اسٹاک)
+          </Text>
+          <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
+            زمیندار یا آڑھتی سے خریدا گیا مال یہاں درج کریں — یہ خودکار پروڈکٹس اور کھاتے میں شامل ہو جاتا ہے۔
+          </Text>
+        </View>
+        <Button title="+ نیا مال خریدیں (Buy Stock)" size="small" onPress={openBuyStockModal} />
       </View>
 
       {loading ? (

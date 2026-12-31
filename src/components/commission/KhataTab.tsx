@@ -332,12 +332,15 @@ export function KhataTab({
           </View>
 
           <Card style={styles.card}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 10, flexWrap: 'wrap' }}>
               <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
-                Khata Accounts (Zamindar · Customer · Aarhtiya)
+                Khata Accounts (زمیندار · کسٹمر · آڑھتی)
               </Text>
               <Button title="+ New Account" size="small" onPress={() => setNewAcctOpen(true)} />
             </View>
+            <Text style={{ fontSize: 12, color: theme.textSecondary, marginBottom: 10 }}>
+              کسی بھی نام پر کلک کر کے اس کا مکمل کھاتہ، پیشگی اور اردو پرچی دیکھیں۔
+            </Text>
             <TextInput
               style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
               placeholder="Search Khata by name (e.g. Ali), phone, village, or account #..."
