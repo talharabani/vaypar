@@ -132,10 +132,6 @@ export function LotsAndProductsTab({
     }
   }, [businessId]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
   useFocusEffect(
     useCallback(() => {
       loadData();

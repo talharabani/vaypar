@@ -65,10 +65,6 @@ export function PayablesTab({
     }
   }, [businessId]);
 
-  useEffect(() => {
-    loadPayables();
-  }, [loadPayables]);
-
   useFocusEffect(
     useCallback(() => {
       loadPayables();

@@ -136,10 +136,6 @@ export function KhataTab({
     [businessId, fromDate, toDate, entryTypeFilter]
   );
 
-  useEffect(() => {
-    loadParties();
-  }, [loadParties]);
-
   useFocusEffect(
     useCallback(() => {
       loadParties();

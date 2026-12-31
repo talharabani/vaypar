@@ -52,7 +52,7 @@ const TAB_ITEMS: Array<{ id: CommissionTab; label: string; labelUr: string }> = 
 ];
 
 export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const theme = useTheme();
   const params = useLocalSearchParams<{ tab?: string; action?: string; party?: string }>();
   const { width } = useWindowDimensions();
@@ -98,6 +98,7 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
   const businessId = user?.businessId || 'local_business';
 
   const loadAll = useCallback(async () => {
+    if (authLoading) return;
     setLoading(true);
     try {
       const [s, g, c] = await Promise.all([
@@ -123,7 +124,7 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
     } finally {
       setLoading(false);
     }
-  }, [businessId]);
+  }, [businessId, authLoading]);
 
   useEffect(() => {
     loadAll();

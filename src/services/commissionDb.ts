@@ -144,11 +144,15 @@ function uid(prefix: string): string {
 }
 
 let tablesInitialized = false;
+let tablesInitPromise: Promise<void> | null = null;
+const defaultsPromises = new Map<string, Promise<void>>();
 
 export async function initCommissionTables(): Promise<void> {
   if (tablesInitialized) return;
-  const db = await getDB();
-  await db.execAsync(`
+  if (tablesInitPromise) return tablesInitPromise;
+  tablesInitPromise = (async () => {
+    const db = await getDB();
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS commission_settings (
       businessId TEXT PRIMARY KEY,
       maundKg INTEGER NOT NULL DEFAULT 40,
@@ -425,29 +429,36 @@ export async function initCommissionTables(): Promise<void> {
     console.warn('[CommissionDb] ALTER guard:', e);
   }
   tablesInitialized = true;
+  })().finally(() => {
+    tablesInitPromise = null;
+  });
+  return tablesInitPromise;
 }
 
 export async function ensureCommissionDefaults(businessId: string): Promise<void> {
-  await initCommissionTables();
-  const db = await getDB();
-  const now = new Date().toISOString();
+  const existing = defaultsPromises.get(businessId);
+  if (existing) return existing;
+  const task = (async () => {
+    await initCommissionTables();
+    const db = await getDB();
+    const now = new Date().toISOString();
 
-  const existingSettings = await db.getFirstAsync<{ businessId: string }>(
-    'SELECT businessId FROM commission_settings WHERE businessId = ?',
-    [businessId]
-  );
-
-  if (!existingSettings) {
-    await db.runAsync(
-      `INSERT INTO commission_settings (
-        businessId, maundKg, language, slipHeader, slipFooter, slipLogoUri,
-        stockInPrefix, salePrefix, paymentPrefix, settlementPrefix,
-        nextStockInNumber, nextSaleNumber, nextPaymentNumber, nextSettlementNumber,
-        bardanaGramsPerBag, plasticBardanaGramsPerBag, mazdooriGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
-      ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 2250, 1250, 500, 1, 'half_up_paisa', ?)`,
-      [businessId, now]
+    const existingSettings = await db.getFirstAsync<{ businessId: string }>(
+      'SELECT businessId FROM commission_settings WHERE businessId = ?',
+      [businessId]
     );
-  }
+
+    if (!existingSettings) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_settings (
+          businessId, maundKg, language, slipHeader, slipFooter, slipLogoUri,
+          stockInPrefix, salePrefix, paymentPrefix, settlementPrefix,
+          nextStockInNumber, nextSaleNumber, nextPaymentNumber, nextSettlementNumber,
+          bardanaGramsPerBag, plasticBardanaGramsPerBag, mazdooriGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
+        ) VALUES (?, 40, 'en', '', '', '', 'IN-', 'SL-', 'PM-', 'ST-', 1, 1, 1, 1, 2250, 1250, 500, 1, 'half_up_paisa', ?)`,
+        [businessId, now]
+      );
+    }
 
   // Ensure the 7 required commodities (Maize 2 types, Paddy 4 varieties, Wheat) exist separately.
   // Map any legacy generic "Makai" to "Peeli Makai", and any generic "Dhaan" / "Dhaan/Munji" to "Munji / Dhaan 1509".
@@ -551,6 +562,11 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
       );
     }
   }
+  })().finally(() => {
+    defaultsPromises.delete(businessId);
+  });
+  defaultsPromises.set(businessId, task);
+  return task;
 }
 
 // ─── Settings CRUD ───────────────────────────────────────────────────────────

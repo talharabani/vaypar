@@ -92,10 +92,6 @@ export function ReportsTab({
     }
   }, [businessId]);
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
   useFocusEffect(
     useCallback(() => {
       loadAll();
