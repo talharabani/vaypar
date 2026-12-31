@@ -107,15 +107,17 @@ export default function ProductsScreen() {
   const filteredProducts = useMemo(() => {
     let merged: any[] = products;
     if (isCommissionShop) {
-      const lotMap = new Map<string, { name: string; remainingGrams: number; ratePaisa: number }>();
+      const lotMap = new Map<string, { name: string; netGrams: number; remainingGrams: number; ratePaisa: number }>();
       for (const lot of commissionLots) {
         if (lot.remainingGrams <= 0) continue;
         const key = lot.productName.trim().toLowerCase();
         const prev = lotMap.get(key) || {
           name: lot.productName,
+          netGrams: 0,
           remainingGrams: 0,
           ratePaisa: lot.purchaseRatePaisa || 0,
         };
+        prev.netGrams += lot.netGrams;
         prev.remainingGrams += lot.remainingGrams;
         if (lot.purchaseRatePaisa > 0) prev.ratePaisa = lot.purchaseRatePaisa;
         lotMap.set(key, prev);
@@ -123,6 +125,7 @@ export default function ProductsScreen() {
       const mandiItems = Array.from(lotMap.entries()).map(([key, info]) => {
         const rateRs = Math.round(info.ratePaisa / 100);
         const qtyKg = Number((info.remainingGrams / 1000).toFixed(2));
+        const pct = info.netGrams > 0 ? Math.min(100, Math.max(0, Math.round((info.remainingGrams / info.netGrams) * 100))) : 100;
         return {
           id: `clot_${key}`,
           businessId: user?.businessId || '',
@@ -134,6 +137,7 @@ export default function ProductsScreen() {
           lowStockThreshold: 0,
           unit: 'kg',
           _isMandiLot: true,
+          _stockPct: pct,
         };
       });
       const mandiNames = new Set(mandiItems.map((m) => m.name.trim().toLowerCase()));
@@ -478,6 +482,31 @@ export default function ProductsScreen() {
                     </>
                   )}
                 </View>
+
+                {(() => {
+                  const pct =
+                    typeof (item as any)._stockPct === 'number'
+                      ? (item as any)._stockPct
+                      : item.quantity <= 0
+                        ? 0
+                        : item.lowStockThreshold > 0
+                          ? Math.min(100, Math.round((item.quantity / (item.lowStockThreshold * 5)) * 100))
+                          : 100;
+                  const barColor = pct >= 50 ? '#16A34A' : pct >= 20 ? '#D97706' : '#DC2626';
+                  return (
+                    <View style={{ marginTop: 8 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: barColor }}>
+                          {pct >= 50 ? 'Stock OK' : pct >= 20 ? 'Medium Stock' : 'Low Stock!'}
+                        </Text>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: barColor }}>{pct}%</Text>
+                      </View>
+                      <View style={{ height: 6, borderRadius: 999, backgroundColor: theme.border, overflow: 'hidden' }}>
+                        <View style={{ height: '100%', width: `${pct}%` as any, backgroundColor: barColor, borderRadius: 999 }} />
+                      </View>
+                    </View>
+                  );
+                })()}
               </TouchableOpacity>
 
               {/* Right: stock count + action buttons */}

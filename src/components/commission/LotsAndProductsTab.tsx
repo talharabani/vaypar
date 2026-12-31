@@ -465,6 +465,38 @@ export function LotsAndProductsTab({
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : (
         <View style={{ gap: 14 }}>
+          {/* Low Stock Reminder Banner */}
+          {(() => {
+            const lowItems = commoditySummaries.filter((c) => {
+              const pct = c.totalGrams > 0 ? Math.round((c.remainingGrams / c.totalGrams) * 100) : 0;
+              return pct < 20;
+            });
+            if (lowItems.length === 0) return null;
+            return (
+              <Card style={[styles.card, { borderColor: '#DC2626', borderWidth: 1.5, backgroundColor: '#FEF2F2' }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="warning" size={18} color="#DC2626" />
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#991B1B' }}>
+                        Low Stock Reminder ({lowItems.length} {lowItems.length === 1 ? 'item' : 'items'})
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 3 }}>
+                      {lowItems
+                        .map((i) => {
+                          const pct = i.totalGrams > 0 ? Math.round((i.remainingGrams / i.totalGrams) * 100) : 0;
+                          return `${i.name} (${pct}% left)`;
+                        })
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <Button title="Restock Now" size="small" onPress={openBuyStockModal} />
+                </View>
+              </Card>
+            );
+          })()}
+
           {/* Search + Compact Commodity Totals Filter Bar */}
           {lots.length > 0 && (
             <Card style={styles.card}>
@@ -574,6 +606,22 @@ export function LotsAndProductsTab({
                       </Text>
                     </View>
                   </View>
+                  {(() => {
+                    const pct = lot.netGrams > 0 ? Math.min(100, Math.max(0, Math.round((lot.remainingGrams / lot.netGrams) * 100))) : 0;
+                    const barColor = pct >= 50 ? '#16A34A' : pct >= 20 ? '#D97706' : '#DC2626';
+                    const statusText = pct >= 50 ? 'Full / Healthy' : pct >= 20 ? 'Medium' : 'Low Stock!';
+                    return (
+                      <View style={{ marginTop: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: barColor }}>{statusText}</Text>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: barColor }}>{pct}% remaining</Text>
+                        </View>
+                        <View style={{ height: 8, borderRadius: 999, backgroundColor: theme.border, overflow: 'hidden' }}>
+                          <View style={{ height: '100%', width: `${pct}%` as any, backgroundColor: barColor, borderRadius: 999 }} />
+                        </View>
+                      </View>
+                    );
+                  })()}
                   <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                     {lot.supplierName ? (
                       <Button
