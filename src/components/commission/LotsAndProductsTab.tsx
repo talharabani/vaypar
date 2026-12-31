@@ -107,6 +107,7 @@ export function LotsAndProductsTab({
   const [notes, setNotes] = useState('');
   const [stockFormError, setStockFormError] = useState<string | null>(null);
   const [stockSlipPreview, setStockSlipPreview] = useState<StockInPurchaseSlipData | null>(null);
+  const [selectedLotDetail, setSelectedLotDetail] = useState<CommissionLot | null>(null);
 
   // Adjustment Modal
   const [adjModalLot, setAdjModalLot] = useState<CommissionLot | null>(null);
@@ -565,114 +566,41 @@ export function LotsAndProductsTab({
             </Card>
           ) : (
             <View style={[styles.lotList, isDesktop && styles.lotListDesktop]}>
-              {filteredLots.map((lot) => (
-                <Card key={lot.id} style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}>
-                  <View style={styles.lotHeader}>
-                    <View>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{lot.slipNumber} · {lot.lotDate}</Text>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text, marginTop: 2 }}>
-                        {lot.productName} ({lot.gradeName})
-                      </Text>
-                    </View>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
-                      {lot.bagCount} bags
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    disabled={!lot.supplierName}
-                    onPress={() => {
-                      if (lot.supplierName) {
-                        router.push(`/commission/khata?party=${encodeURIComponent(lot.supplierName)}` as any);
-                      }
-                    }}
-                    style={{ marginTop: 4 }}
+              {filteredLots.map((lot) => {
+                const pct = lot.netGrams > 0 ? Math.min(100, Math.max(0, Math.round((lot.remainingGrams / lot.netGrams) * 100))) : 0;
+                const barColor = pct >= 50 ? '#16A34A' : pct >= 20 ? '#D97706' : '#DC2626';
+                return (
+                  <Card
+                    key={lot.id}
+                    onPress={() => setSelectedLotDetail(lot)}
+                    style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}
                   >
-                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                      Zamindar / Supplier:{' '}
-                      <Text style={{ fontWeight: '800', color: lot.supplierName ? theme.primary : theme.text }}>
-                        {lot.supplierName || 'Direct'}
-                      </Text>
-                    </Text>
-                  </TouchableOpacity>
-                  <View style={[styles.weightBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
-                    <View style={styles.weightCol}>
-                      <Text style={{ fontSize: 10, color: theme.textMuted }}>PURCHASED</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{formatWeight(lot.netGrams, maundKg)}</Text>
-                    </View>
-                    <View style={styles.weightCol}>
-                      <Text style={{ fontSize: 10, color: theme.textMuted }}>AVAILABLE</Text>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: lot.remainingGrams > 0 ? theme.success : theme.danger }}>
-                        {formatWeight(lot.remainingGrams, maundKg)}
-                      </Text>
-                    </View>
-                  </View>
-                  {(() => {
-                    const pct = lot.netGrams > 0 ? Math.min(100, Math.max(0, Math.round((lot.remainingGrams / lot.netGrams) * 100))) : 0;
-                    const barColor = pct >= 50 ? '#16A34A' : pct >= 20 ? '#D97706' : '#DC2626';
-                    const statusText = pct >= 50 ? 'Full / Healthy' : pct >= 20 ? 'Medium' : 'Low Stock!';
-                    return (
-                      <View style={{ marginTop: 8 }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: barColor }}>{statusText}</Text>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: barColor }}>{pct}% remaining</Text>
-                        </View>
-                        <View style={{ height: 8, borderRadius: 999, backgroundColor: theme.border, overflow: 'hidden' }}>
-                          <View style={{ height: '100%', width: `${pct}%` as any, backgroundColor: barColor, borderRadius: 999 }} />
-                        </View>
+                    <View style={styles.lotHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>
+                          {lot.slipNumber} · {lot.lotDate}
+                        </Text>
+                        <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text, marginTop: 2 }}>
+                          {lot.productName} ({lot.gradeName})
+                        </Text>
                       </View>
-                    );
-                  })()}
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                    {lot.supplierName ? (
-                      <Button
-                        title="Khata"
-                        size="small"
-                        variant="outline"
-                        onPress={() => router.push(`/commission/khata?party=${encodeURIComponent(lot.supplierName)}` as any)}
-                      />
-                    ) : null}
-                    <Button
-                      title="Parchi"
-                      size="small"
-                      variant="outline"
-                      onPress={() => {
-                        const totalEst = Math.round(((lot.netGrams / (maundKg * 1000)) * (lot.purchaseRatePaisa || 0)));
-                        setStockSlipPreview({
-                          slipNumber: lot.slipNumber,
-                          lotDate: lot.lotDate,
-                          supplierName: lot.supplierName || 'Own Stock',
-                          productName: lot.productName,
-                          gradeName: lot.gradeName,
-                          bagCount: lot.bagCount || 0,
-                          kaantaGrams: lot.grossGrams,
-                          bardanaGrams: lot.bardanaDeductionGrams || 0,
-                          mazdooriGrams: 0,
-                          kaatGrams: lot.kattDeductionGrams || 0,
-                          netGrams: lot.netGrams,
-                          ratePaisa: lot.purchaseRatePaisa || 0,
-                          totalAmountPaisa: totalEst,
-                          paidNowPaisa: 0,
-                          remainingDenaPaisa: totalEst,
-                          vehicleNumber: lot.vehicleNumber,
-                          notes: lot.notes,
-                        });
-                      }}
-                    />
-                    <Button
-                      title="Shortage / Adjust"
-                      size="small"
-                      variant="outline"
-                      onPress={() => {
-                        setAdjModalLot(lot);
-                        setAdjType('shortage');
-                        setAdjMaunds('0');
-                        setAdjKg('0');
-                        setAdjReason('');
-                      }}
-                    />
-                  </View>
-                </Card>
-              ))}
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: lot.remainingGrams > 0 ? theme.success : theme.danger }}>
+                          {formatWeight(lot.remainingGrams, maundKg)}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                          {lot.bagCount} bags
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ marginTop: 10 }}>
+                      <View style={{ height: 7, borderRadius: 999, backgroundColor: theme.border, overflow: 'hidden' }}>
+                        <View style={{ height: '100%', width: `${pct}%` as any, backgroundColor: barColor, borderRadius: 999 }} />
+                      </View>
+                    </View>
+                  </Card>
+                );
+              })}
             </View>
           )}
         </View>
@@ -1198,6 +1126,158 @@ export function LotsAndProductsTab({
               <Button title="Done" variant="outline" onPress={() => setStockSlipPreview(null)} style={{ flex: 0.7 }} />
             </View>
           </View>
+        </View>
+      </Modal>
+
+      {/* Stock Lot Full Detail Modal */}
+      <Modal
+        visible={!!selectedLotDetail}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedLotDetail(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          {selectedLotDetail && (() => {
+            const lot = selectedLotDetail;
+            const totalEst = Math.round((lot.netGrams / (maundKg * 1000)) * (lot.purchaseRatePaisa || 0));
+            const pct = lot.netGrams > 0 ? Math.min(100, Math.max(0, Math.round((lot.remainingGrams / lot.netGrams) * 100))) : 0;
+            const barColor = pct >= 50 ? '#16A34A' : pct >= 20 ? '#D97706' : '#DC2626';
+            return (
+              <Card style={{ width: '100%', maxWidth: 540, backgroundColor: theme.backgroundElement, borderColor: theme.border, padding: 20 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: theme.accent }}>{lot.slipNumber} · {lot.lotDate}</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: theme.text, marginTop: 2 }}>
+                      {lot.productName} ({lot.gradeName})
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setSelectedLotDetail(null)} style={{ padding: 4 }}>
+                    <Ionicons name="close" size={22} color={theme.text} />
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                  <View style={{ gap: 10 }}>
+                    <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Zamindar / Supplier</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }}>{lot.supplierName || 'Direct / Own Stock'}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Ownership</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{lot.ownership === 'commission' ? 'Commission' : 'Own Stock'}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Bags</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{lot.bagCount || 0} bags</Text>
+                      </View>
+                      {lot.vehicleNumber ? (
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                          <Text style={{ fontSize: 12, color: theme.textSecondary }}>Vehicle #</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{lot.vehicleNumber}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Kaanta (Gross)</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{(lot.grossGrams / 1000).toLocaleString()} kg</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Bardana Deduction</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>-{((lot.bardanaDeductionGrams || 0) / 1000).toLocaleString()} kg</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Kaat / Moisture</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>-{((lot.kattDeductionGrams || 0) / 1000).toLocaleString()} kg</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>Purchased (Net)</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }}>{formatWeight(lot.netGrams, maundKg)}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: barColor }}>Available ({pct}%)</Text>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: barColor }}>{formatWeight(lot.remainingGrams, maundKg)}</Text>
+                      </View>
+                    </View>
+
+                    <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Purchase Rate</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }}>{formatPaisa(lot.purchaseRatePaisa || 0)} / Man</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>Total Value</Text>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: theme.primary }}>{formatPaisa(totalEst)}</Text>
+                      </View>
+                      {lot.notes ? (
+                        <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 6 }}>
+                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>Notes: {lot.notes}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </ScrollView>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                  {lot.supplierName ? (
+                    <Button
+                      title="Open Khata"
+                      size="small"
+                      onPress={() => {
+                        setSelectedLotDetail(null);
+                        router.push(`/commission/khata?party=${encodeURIComponent(lot.supplierName)}` as any);
+                      }}
+                      style={{ flex: 1 }}
+                    />
+                  ) : null}
+                  <Button
+                    title="Urdu Parchi"
+                    size="small"
+                    variant="outline"
+                    onPress={() => {
+                      setSelectedLotDetail(null);
+                      setStockSlipPreview({
+                        slipNumber: lot.slipNumber,
+                        lotDate: lot.lotDate,
+                        supplierName: lot.supplierName || 'Own Stock',
+                        productName: lot.productName,
+                        gradeName: lot.gradeName,
+                        bagCount: lot.bagCount || 0,
+                        kaantaGrams: lot.grossGrams,
+                        bardanaGrams: lot.bardanaDeductionGrams || 0,
+                        mazdooriGrams: 0,
+                        kaatGrams: lot.kattDeductionGrams || 0,
+                        netGrams: lot.netGrams,
+                        ratePaisa: lot.purchaseRatePaisa || 0,
+                        totalAmountPaisa: totalEst,
+                        paidNowPaisa: 0,
+                        remainingDenaPaisa: totalEst,
+                        vehicleNumber: lot.vehicleNumber,
+                        notes: lot.notes,
+                      });
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title="Adjust"
+                    size="small"
+                    variant="outline"
+                    onPress={() => {
+                      setSelectedLotDetail(null);
+                      setAdjModalLot(lot);
+                      setAdjType('shortage');
+                      setAdjMaunds('0');
+                      setAdjKg('0');
+                      setAdjReason('');
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </Card>
+            );
+          })()}
         </View>
       </Modal>
     </ScrollView>
