@@ -675,12 +675,64 @@ export function generateAarhatThermalSlipText(
 
 export async function printA4Html(html: string): Promise<void> {
   if (Platform.OS === 'web') {
-    const win = window.open('', '_blank', 'width=900,height=700');
+    const printBar = `
+      <style>@media print { .no-print-bar { display: none !important; } }</style>
+      <div class="no-print-bar" style="max-width:760px;margin:0 auto 12px auto;display:flex;justify-content:flex-end;gap:8px;">
+        <button onclick="window.print()" style="background:#15803D;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;">
+          🖨️ پرنٹ کریں / Print
+        </button>
+      </div>`;
+    const printableHtml = html.includes('<body>')
+      ? html.replace('<body>', `<body>${printBar}`)
+      : `${printBar}${html}`;
+
+    const win = window.open('', '_blank', 'width=920,height=740');
     if (win) {
-      win.document.write(html);
+      win.document.open();
+      win.document.write(printableHtml);
       win.document.close();
       win.focus();
-      setTimeout(() => win.print(), 300);
+      const triggerPrint = () => {
+        try {
+          win.focus();
+          win.print();
+        } catch {}
+      };
+      if ((win.document as any).fonts?.ready) {
+        Promise.race([
+          (win.document as any).fonts.ready,
+          new Promise((r) => setTimeout(r, 700)),
+        ]).then(() => setTimeout(triggerPrint, 150));
+      } else {
+        setTimeout(triggerPrint, 500);
+      }
+      return;
+    }
+
+    // Fallback when browser blocks popups: print via hidden iframe
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const idoc = iframe.contentWindow?.document;
+    if (idoc) {
+      idoc.open();
+      idoc.write(html);
+      idoc.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => {
+            if (iframe.parentNode) document.body.removeChild(iframe);
+          }, 1500);
+        }
+      }, 500);
       return;
     }
   }
