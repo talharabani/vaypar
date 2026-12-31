@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
