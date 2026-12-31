@@ -870,35 +870,54 @@ export function LotsAndProductsTab({
                 <Ionicons name="close" size={24} color={theme.text} />
               </TouchableOpacity>
             </View>
-            {stockSlipPreview && (
-              <ScrollView contentContainerStyle={{ paddingVertical: 16, gap: 10 }}>
-                <Card style={styles.card}>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>{stockSlipPreview.supplierName}</Text>
-                  {stockSlipPreview.supplierPhone ? (
-                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>{stockSlipPreview.supplierPhone}</Text>
-                  ) : null}
-                  <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 4 }}>
-                    {stockSlipPreview.lotDate} · {stockSlipPreview.productName} ({stockSlipPreview.gradeName}) · {stockSlipPreview.bagCount} bags
-                  </Text>
-                  <View style={[styles.weightBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
-                    <View style={styles.weightCol}>
-                      <Text style={{ fontSize: 10, color: theme.textMuted }}>KAANTA</Text>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{(stockSlipPreview.kaantaGrams / 1000).toLocaleString()} kg</Text>
+            {stockSlipPreview && (() => {
+              const saafiMan = Math.floor(stockSlipPreview.netGrams / (maundKg * 1000));
+              const saafiKg = Number(((stockSlipPreview.netGrams % (maundKg * 1000)) / 1000).toFixed(2));
+              return (
+                <ScrollView contentContainerStyle={{ paddingVertical: 16, alignItems: 'center' }}>
+                  <View style={styles.thermalPaper}>
+                    <Text style={styles.thermalShop}>{user?.businessName || 'COMMISSION SHOP'}</Text>
+                    {settings.slipHeader ? <Text style={styles.thermalSub}>{settings.slipHeader}</Text> : null}
+                    {user?.phone ? <Text style={styles.thermalSub}>Tel: {user.phone}</Text> : null}
+                    <Text style={styles.thermalBadge}>STOCK-IN / PURCHASE PARCHI</Text>
+
+                    <View style={styles.thermalDash} />
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Slip #:</Text><Text style={styles.thermalVal}>{stockSlipPreview.slipNumber}</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Date:</Text><Text style={styles.thermalVal}>{stockSlipPreview.lotDate}</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Zamindar:</Text><Text style={styles.thermalValBold}>{stockSlipPreview.supplierName}</Text></View>
+                    {stockSlipPreview.supplierPhone ? (
+                      <View style={styles.thermalRow}><Text style={styles.thermalKey}>Phone:</Text><Text style={styles.thermalVal}>{stockSlipPreview.supplierPhone}</Text></View>
+                    ) : null}
+                    {stockSlipPreview.vehicleNumber ? (
+                      <View style={styles.thermalRow}><Text style={styles.thermalKey}>Vehicle #:</Text><Text style={styles.thermalVal}>{stockSlipPreview.vehicleNumber}</Text></View>
+                    ) : null}
+
+                    <View style={styles.thermalDash} />
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Jins Maal:</Text><Text style={styles.thermalValBold}>{stockSlipPreview.productName} ({stockSlipPreview.gradeName})</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Tadaad Bori:</Text><Text style={styles.thermalVal}>{stockSlipPreview.bagCount || 0} ({stockSlipPreview.bagType === 'plastic' ? 'Plastic' : 'Jute'})</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Kaanta Wazan:</Text><Text style={styles.thermalVal}>{(stockSlipPreview.kaantaGrams / 1000).toLocaleString('en-PK')} kg</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Bardana Kaat:</Text><Text style={styles.thermalVal}>-{(stockSlipPreview.bardanaGrams / 1000).toLocaleString('en-PK')} kg</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Mazdoori:</Text><Text style={styles.thermalVal}>-{(stockSlipPreview.mazdooriGrams / 1000).toLocaleString('en-PK')} kg</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Kaat:</Text><Text style={styles.thermalVal}>-{(stockSlipPreview.kaatGrams / 1000).toLocaleString('en-PK')} kg</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKeyBold}>Baqaya Wazan:</Text><Text style={styles.thermalValBold}>{(stockSlipPreview.netGrams / 1000).toLocaleString('en-PK')} kg</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKeyBold}>Saafi Wazan:</Text><Text style={styles.thermalValBold}>{saafiMan} Man {saafiKg} Kg</Text></View>
+
+                    <View style={styles.thermalDash} />
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Rate / Man:</Text><Text style={styles.thermalVal}>{formatPaisa(stockSlipPreview.ratePaisa)}</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKeyBold}>Total Amount:</Text><Text style={styles.thermalValBold}>{formatPaisa(stockSlipPreview.totalAmountPaisa)}</Text></View>
+                    <View style={styles.thermalRow}><Text style={styles.thermalKey}>Paid Now:</Text><Text style={styles.thermalVal}>{formatPaisa(stockSlipPreview.paidNowPaisa)}</Text></View>
+
+                    <View style={styles.thermalSolid} />
+                    <View style={styles.thermalRow}>
+                      <Text style={styles.thermalGrand}>REMAINING DENA:</Text>
+                      <Text style={styles.thermalGrand}>{formatPaisa(stockSlipPreview.remainingDenaPaisa)}</Text>
                     </View>
-                    <View style={styles.weightCol}>
-                      <Text style={{ fontSize: 10, color: theme.textMuted }}>BAQAYA (NET)</Text>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: theme.primary }}>{formatWeight(stockSlipPreview.netGrams, maundKg)}</Text>
-                    </View>
+                    <View style={styles.thermalDash} />
+                    <Text style={styles.thermalFooter}>{settings.slipFooter || 'Prepared by Vaypar'}</Text>
                   </View>
-                  <View style={{ marginTop: 12, gap: 4 }}>
-                    <Text style={{ fontSize: 13, color: theme.text }}>Rate: {formatPaisa(stockSlipPreview.ratePaisa)} / Man</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.text }}>Total Amount: {formatPaisa(stockSlipPreview.totalAmountPaisa)}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: theme.success }}>Paid Now: {formatPaisa(stockSlipPreview.paidNowPaisa)}</Text>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: theme.danger }}>Remaining Dena: {formatPaisa(stockSlipPreview.remainingDenaPaisa)}</Text>
-                  </View>
-                </Card>
-              </ScrollView>
-            )}
+                </ScrollView>
+              );
+            })()}
             <View style={styles.modalFooter}>
               <Button
                 title="Thermal Parchi"
@@ -962,4 +981,17 @@ const styles = StyleSheet.create({
   twoCol: { flexDirection: 'row', gap: 14 },
   netPreview: { padding: 12, borderRadius: 10, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 10 },
   modalFooter: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  thermalPaper: { width: '100%', maxWidth: 330, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 6, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 2 },
+  thermalShop: { fontSize: 16, fontWeight: '900', color: '#000', textAlign: 'center', textTransform: 'uppercase' },
+  thermalSub: { fontSize: 11, color: '#222', textAlign: 'center', marginTop: 2 },
+  thermalBadge: { fontSize: 11, fontWeight: '800', color: '#000', textAlign: 'center', marginTop: 6, letterSpacing: 0.5 },
+  thermalDash: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#000', marginVertical: 8 },
+  thermalSolid: { borderTopWidth: 1.5, borderColor: '#000', marginVertical: 6 },
+  thermalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 2 },
+  thermalKey: { fontSize: 12, color: '#222', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  thermalVal: { fontSize: 12, color: '#000', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, textAlign: 'right' },
+  thermalKeyBold: { fontSize: 12.5, fontWeight: '800', color: '#000', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  thermalValBold: { fontSize: 12.5, fontWeight: '800', color: '#000', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, textAlign: 'right' },
+  thermalGrand: { fontSize: 14, fontWeight: '900', color: '#000', fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  thermalFooter: { fontSize: 10.5, color: '#444', textAlign: 'center', marginTop: 4 },
 });
