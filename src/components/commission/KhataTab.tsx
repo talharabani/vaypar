@@ -397,19 +397,22 @@ export function KhataTab({
                       {p.phone || 'No phone'} {p.village ? `· ${p.village}` : ''} · {p.role.toUpperCase()}
                     </Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        fontWeight: '800',
-                        color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted,
-                      }}
-                    >
-                      {formatPaisa(Math.abs(p.balancePaisa))}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: theme.textMuted }}>
-                      {p.balancePaisa > 0 ? 'To Receive (Lena)' : p.balancePaisa < 0 ? 'To Pay (Dena)' : 'Settled'}
-                    </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          fontWeight: '800',
+                          color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted,
+                        }}
+                      >
+                        {formatPaisa(Math.abs(p.balancePaisa))}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: theme.textMuted }}>
+                        {p.balancePaisa > 0 ? 'Advance / Lena (پیشگی)' : p.balancePaisa < 0 ? 'To Pay (Dena)' : 'Settled'}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
                   </View>
                 </Card>
               </TouchableOpacity>
@@ -453,7 +456,23 @@ export function KhataTab({
             </View>
 
             <View style={styles.actionRow}>
-              <Button title="Payment / Peshgi" size="small" onPress={() => setPayModalOpen(true)} />
+              <Button
+                title="+ Peshgi / Advance"
+                size="small"
+                onPress={() => {
+                  setPayDirection('advance_peshgi');
+                  setPayModalOpen(true);
+                }}
+              />
+              <Button
+                title="Payment (Wasooli / Adaigi)"
+                size="small"
+                variant="outline"
+                onPress={() => {
+                  setPayDirection(selectedParty.balancePaisa < 0 ? 'paid' : 'received');
+                  setPayModalOpen(true);
+                }}
+              />
               <Button title="Manual Entry" size="small" variant="outline" onPress={() => setManualModalOpen(true)} />
               {onPrintPartyThermal && (
                 <Button title="Thermal Parchi" size="small" variant="outline" onPress={() => onPrintPartyThermal(selectedParty, entries)} />
@@ -700,11 +719,18 @@ export function KhataTab({
                   ]}
                 >
                   <Text style={{ color: payDirection === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                    {d === 'received' ? 'Received' : d === 'paid' ? 'Paid' : 'Peshgi'}
+                    {d === 'received' ? 'Received (وصولی)' : d === 'paid' ? 'Paid (ادائیگی)' : 'Peshgi / Advance (پیشگی)'}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
+            {payDirection === 'advance_peshgi' && (
+              <View style={{ backgroundColor: '#ECFDF5', borderColor: '#10B981', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#065F46' }}>
+                  Peshgi / Advance (پیشگی): Cash given to Zamindar in advance. It will automatically be deducted when they bring wheat/grain in Buy / Add Stock.
+                </Text>
+              </View>
+            )}
             <Input label="Date (YYYY-MM-DD)" value={payDate} onChangeText={setPayDate} />
             <Input label="Amount (PKR)" value={payAmount} onChangeText={setPayAmount} keyboardType="numeric" placeholder="20000" />
             <View style={styles.filterRow}>

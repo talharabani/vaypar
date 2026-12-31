@@ -782,6 +782,36 @@ export function LotsAndProductsTab({
                     );
                   })()}
 
+                  {(() => {
+                    const matchedSupplier =
+                      farmers.find((f) => f.id === selectedFarmerId) ||
+                      farmers.find(
+                        (f) =>
+                          (farmerPhone.trim().length >= 7 && f.phone === farmerPhone.trim()) ||
+                          (farmerName.trim().length > 0 && f.name.trim().toLowerCase() === farmerName.trim().toLowerCase())
+                      );
+                    if (!matchedSupplier || matchedSupplier.balancePaisa === 0) return null;
+                    const isAdvance = matchedSupplier.balancePaisa > 0;
+                    return (
+                      <View
+                        style={{
+                          backgroundColor: isAdvance ? '#ECFDF5' : '#FEF2F2',
+                          borderColor: isAdvance ? '#10B981' : '#EF4444',
+                          borderWidth: 1,
+                          borderRadius: 10,
+                          padding: 10,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: isAdvance ? '#065F46' : '#991B1B' }}>
+                          {isAdvance
+                            ? `Peshgi / Advance (پیشگی): ${formatPaisa(matchedSupplier.balancePaisa)} Lena — Auto-deducted from this grain purchase!`
+                            : `Previous Payable (بقایا دینا): ${formatPaisa(Math.abs(matchedSupplier.balancePaisa))} Dena in Khata`}
+                        </Text>
+                      </View>
+                    );
+                  })()}
+
                   <Input
                     label="Jins (Commodity Name) *"
                     value={jinsName}
@@ -909,17 +939,50 @@ export function LotsAndProductsTab({
                     placeholder="YYYY-MM-DD (e.g. 2027-01-10)"
                   />
 
-                  {calc.raqamPaisa > 0 && (
-                    <View style={[styles.netPreview, { backgroundColor: theme.background, borderColor: theme.border, marginBottom: 10 }]}>
-                      <View>
-                        <Text style={{ fontSize: 11, color: theme.textSecondary }}>Total: {formatPaisa(calc.raqamPaisa)}</Text>
-                        <Text style={{ fontSize: 11, color: theme.success }}>Paid: {formatPaisa(Math.max(0, toPaisa(parseFloat(paidNow || '0'))))}</Text>
+                  {calc.raqamPaisa > 0 && (() => {
+                    const matchedSupplier =
+                      farmers.find((f) => f.id === selectedFarmerId) ||
+                      farmers.find(
+                        (f) =>
+                          (farmerPhone.trim().length >= 7 && f.phone === farmerPhone.trim()) ||
+                          (farmerName.trim().length > 0 && f.name.trim().toLowerCase() === farmerName.trim().toLowerCase())
+                      );
+                    const paidNowPaisa = Math.max(0, toPaisa(parseFloat(paidNow || '0')));
+                    const peshgiPaisa = matchedSupplier && matchedSupplier.balancePaisa > 0 ? matchedSupplier.balancePaisa : 0;
+                    const prevDenaPaisa = matchedSupplier && matchedSupplier.balancePaisa < 0 ? Math.abs(matchedSupplier.balancePaisa) : 0;
+                    const netAfterPeshgiPaisa = calc.raqamPaisa - peshgiPaisa - paidNowPaisa;
+                    return (
+                      <View style={[styles.netPreview, { backgroundColor: theme.background, borderColor: theme.border, marginBottom: 10 }]}>
+                        <View style={{ gap: 2 }}>
+                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>Total: {formatPaisa(calc.raqamPaisa)}</Text>
+                          {peshgiPaisa > 0 && (
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#059669' }}>
+                              Less Peshgi (پیشگی منہا): -{formatPaisa(peshgiPaisa)}
+                            </Text>
+                          )}
+                          <Text style={{ fontSize: 11, color: theme.success }}>Paid Now: {formatPaisa(paidNowPaisa)}</Text>
+                          {prevDenaPaisa > 0 && (
+                            <Text style={{ fontSize: 11, color: theme.danger }}>
+                              + Prev Dena: {formatPaisa(prevDenaPaisa)} (Total Dena: {formatPaisa(prevDenaPaisa + Math.max(0, netAfterPeshgiPaisa))})
+                            </Text>
+                          )}
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: 14,
+                            fontWeight: '800',
+                            color: netAfterPeshgiPaisa > 0 ? theme.danger : theme.success,
+                          }}
+                        >
+                          {netAfterPeshgiPaisa > 0
+                            ? `Remaining Dena: ${formatPaisa(netAfterPeshgiPaisa)}`
+                            : netAfterPeshgiPaisa < 0
+                              ? `Remaining Peshgi (Lena): ${formatPaisa(Math.abs(netAfterPeshgiPaisa))}`
+                              : 'Settled (Rs 0)'}
+                        </Text>
                       </View>
-                      <Text style={{ fontSize: 14, fontWeight: '800', color: theme.danger }}>
-                        Remaining Dena: {formatPaisa(Math.max(0, calc.raqamPaisa - Math.max(0, toPaisa(parseFloat(paidNow || '0')))))}
-                      </Text>
-                    </View>
-                  )}
+                    );
+                  })()}
 
                   {toPaisa(parseFloat(paidNow || '0')) > 0 && (
                     <View style={styles.pillRow}>
