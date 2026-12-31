@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -66,7 +67,8 @@ export function LotsAndProductsTab({
   const jutePerBagGrams = settings.bardanaGramsPerBag ?? 2250;
   const plasticPerBagGrams = settings.plasticBardanaGramsPerBag ?? 1250;
   const mazdooriPerBagGrams = settings.mazdooriGramsPerBag ?? 500;
-  const activeGrades = grades.filter((g) => g.active === 1);
+  const activeGrades = useMemo(() => grades.filter((g) => g.active === 1), [grades]);
+  const handledActionRef = useRef<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [lots, setLots] = useState<CommissionLot[]>([]);
@@ -157,8 +159,16 @@ export function LotsAndProductsTab({
   }, [products, activeGrades]);
 
   useEffect(() => {
-    if ((initialAction === 'addStock' || initialAction === 'addProduct') && !loading) {
+    if (!initialAction) {
+      handledActionRef.current = null;
+      return;
+    }
+    if ((initialAction === 'addStock' || initialAction === 'addProduct') && !loading && handledActionRef.current !== initialAction) {
+      handledActionRef.current = initialAction;
       openBuyStockModal();
+      try {
+        router.setParams({ action: undefined } as any);
+      } catch {}
     }
   }, [initialAction, loading, openBuyStockModal]);
 
