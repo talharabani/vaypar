@@ -116,6 +116,19 @@ export function LotsAndProductsTab({
   const [adjKg, setAdjKg] = useState('0');
   const [adjDirection, setAdjDirection] = useState<'deduct' | 'add'>('deduct');
   const [adjReason, setAdjReason] = useState('');
+  const [adjError, setAdjError] = useState<string | null>(null);
+  const [adjMinMan, setAdjMinMan] = useState('');
+
+  // Edit Stock Modal
+  const [editLot, setEditLot] = useState<CommissionLot | null>(null);
+  const [editProductName, setEditProductName] = useState('');
+  const [editGradeName, setEditGradeName] = useState('');
+  const [editBags, setEditBags] = useState('0');
+  const [editRate, setEditRate] = useState('0');
+  const [editVehicle, setEditVehicle] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editMinMan, setEditMinMan] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -396,25 +409,74 @@ export function LotsAndProductsTab({
 
   const handleSaveAdjustment = async () => {
     if (!adjModalLot) return;
+    setAdjError(null);
     const grams = toGrams(parseFloat(adjMaunds || '0'), parseFloat(adjKg || '0'), maundKg);
-    if (grams <= 0 || !adjReason.trim()) {
-      Alert.alert('Required', 'Enter weight and reason.');
+    const minManVal = parseFloat(adjMinMan || '');
+
+    if (grams <= 0 && (isNaN(minManVal) || minManVal < 0)) {
+      setAdjError('Enter weight to adjust or set a Low Stock Reminder (Man).');
       return;
     }
-    const delta = adjType === 'adjustment' && adjDirection === 'add' ? grams : -grams;
+
     try {
-      await commissionDb.recordLotAdjustment(businessId, {
-        lotId: adjModalLot.id,
-        adjustmentType: adjType,
-        gramsDelta: delta,
-        reason: adjReason.trim(),
-        createdBy,
-      });
+      if (grams > 0) {
+        const delta = adjType === 'adjustment' && adjDirection === 'add' ? grams : -grams;
+        await commissionDb.recordLotAdjustment(businessId, {
+          lotId: adjModalLot.id,
+          adjustmentType: adjType,
+          gramsDelta: delta,
+          reason: adjReason.trim() || adjType.toUpperCase(),
+          createdBy,
+        });
+      }
+      if (!isNaN(minManVal) && minManVal >= 0) {
+        await commissionDb.updateLot(businessId, adjModalLot.id, {
+          minStockGrams: Math.round(minManVal * maundKg * 1000),
+        });
+      }
       setAdjModalLot(null);
       setAdjReason('');
+      setAdjMinMan('');
       await loadData();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not record adjustment.');
+      setAdjError(err?.message || 'Could not record adjustment.');
+    }
+  };
+
+  const openEditLotModal = (lot: CommissionLot) => {
+    const prod = products.find((p) => p.id === lot.productId || p.name.trim().toLowerCase() === lot.productName.trim().toLowerCase());
+    setEditLot(lot);
+    setEditProductName(lot.productName);
+    setEditGradeName(lot.gradeName);
+    setEditBags(String(lot.bagCount || 0));
+    setEditRate(String(Math.round((lot.purchaseRatePaisa || 0) / 100)));
+    setEditVehicle(lot.vehicleNumber || '');
+    setEditNotes(lot.notes || '');
+    setEditMinMan(prod && prod.minStockGrams > 0 ? String(Number((prod.minStockGrams / (maundKg * 1000)).toFixed(2))) : '');
+    setEditError(null);
+  };
+
+  const handleSaveEditLot = async () => {
+    if (!editLot) return;
+    if (!editProductName.trim()) {
+      setEditError('Commodity / Product name is required.');
+      return;
+    }
+    try {
+      const minManVal = parseFloat(editMinMan || '');
+      await commissionDb.updateLot(businessId, editLot.id, {
+        productName: editProductName.trim(),
+        gradeName: editGradeName.trim() || 'A',
+        bagCount: parseInt(editBags || '0', 10) || 0,
+        purchaseRatePaisa: toPaisa(parseFloat(editRate || '0') || 0),
+        vehicleNumber: editVehicle.trim(),
+        notes: editNotes.trim(),
+        minStockGrams: !isNaN(minManVal) && minManVal >= 0 ? Math.round(minManVal * maundKg * 1000) : undefined,
+      });
+      setEditLot(null);
+      await loadData();
+    } catch (err: any) {
+      setEditError(err?.message || 'Could not update stock.');
     }
   };
 
@@ -469,6 +531,10 @@ export function LotsAndProductsTab({
           {/* Low Stock Reminder Banner */}
           {(() => {
             const lowItems = commoditySummaries.filter((c) => {
+              const prod = products.find((p) => p.name.trim().toLowerCase() === c.name.trim().toLowerCase());
+              if (prod && prod.minStockGrams > 0) {
+                return c.remainingGrams <= prod.minStockGrams;
+              }
               const pct = c.totalGrams > 0 ? Math.round((c.remainingGrams / c.totalGrams) * 100) : 0;
               return pct < 20;
             });
@@ -1016,11 +1082,18 @@ export function LotsAndProductsTab({
                 <View style={{ flex: 1 }}><Input label="Maunds" value={adjMaunds} onChangeText={setAdjMaunds} keyboardType="numeric" /></View>
                 <View style={{ flex: 1 }}><Input label="Kg" value={adjKg} onChangeText={setAdjKg} keyboardType="numeric" /></View>
               </View>
-              <Input label="Reason (Required)" value={adjReason} onChangeText={setAdjReason} placeholder="e.g. Moisture loss" />
+              <Input label="Reason (Optional)" value={adjReason} onChangeText={setAdjReason} placeholder="e.g. Moisture loss" />
+              <Input
+                label="Low Stock Reminder (Min Man — e.g. 5)"
+                value={adjMinMan}
+                onChangeText={setAdjMinMan}
+                keyboardType="numeric"
+                placeholder="e.g. 5 (alerts when <= 5 Man left)"
+              />
             </ScrollView>
-            {stockFormError && (
+            {adjError && (
               <View style={{ backgroundColor: theme.danger + '15', borderColor: theme.danger, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
-                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{stockFormError}</Text>
+                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{adjError}</Text>
               </View>
             )}
 
@@ -1043,6 +1116,22 @@ export function LotsAndProductsTab({
               </TouchableOpacity>
             </View>
             {stockSlipPreview && (() => {
+              if (Platform.OS === 'web') {
+                const html = generateStockInPurchaseSlipHTML(
+                  { businessName: user?.businessName || 'Commission Shop', ownerName: user?.name, phone: user?.phone, address: user?.address },
+                  settings,
+                  stockSlipPreview
+                );
+                return (
+                  <View style={{ flex: 1, marginVertical: 10, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: theme.border }}>
+                    <iframe
+                      title="Urdu Stock Parchi"
+                      srcDoc={html}
+                      style={{ width: '100%', height: '100%', border: 'none', minHeight: 460 } as any}
+                    />
+                  </View>
+                );
+              }
               const saafiMan = Math.floor(stockSlipPreview.netGrams / (maundKg * 1000));
               const saafiKg = Number(((stockSlipPreview.netGrams % (maundKg * 1000)) / 1000).toFixed(2));
               return (
@@ -1233,6 +1322,16 @@ export function LotsAndProductsTab({
                     />
                   ) : null}
                   <Button
+                    title="Edit Stock"
+                    size="small"
+                    variant="outline"
+                    onPress={() => {
+                      setSelectedLotDetail(null);
+                      openEditLotModal(lot);
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
                     title="Urdu Parchi"
                     size="small"
                     variant="outline"
@@ -1265,12 +1364,15 @@ export function LotsAndProductsTab({
                     size="small"
                     variant="outline"
                     onPress={() => {
+                      const prod = products.find((p) => p.id === lot.productId || p.name.trim().toLowerCase() === lot.productName.trim().toLowerCase());
                       setSelectedLotDetail(null);
                       setAdjModalLot(lot);
                       setAdjType('shortage');
                       setAdjMaunds('0');
                       setAdjKg('0');
                       setAdjReason('');
+                      setAdjError(null);
+                      setAdjMinMan(prod && prod.minStockGrams > 0 ? String(Number((prod.minStockGrams / (maundKg * 1000)).toFixed(2))) : '');
                     }}
                     style={{ flex: 1 }}
                   />
@@ -1278,6 +1380,42 @@ export function LotsAndProductsTab({
               </Card>
             );
           })()}
+        </View>
+      </Modal>
+
+      {/* Edit Stock Modal */}
+      <Modal visible={!!editLot} transparent animationType="fade" onRequestClose={() => setEditLot(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <Card style={{ width: '100%', maxWidth: 500, backgroundColor: theme.backgroundElement, borderColor: theme.border, padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: theme.text }}>Edit Stock {editLot?.slipNumber}</Text>
+              <TouchableOpacity onPress={() => setEditLot(null)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={22} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              <Input label="Jins (Commodity Name) *" value={editProductName} onChangeText={setEditProductName} />
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1 }}><Input label="Grade" value={editGradeName} onChangeText={setEditGradeName} /></View>
+                <View style={{ flex: 1 }}><Input label="Bags" value={editBags} onChangeText={setEditBags} keyboardType="number-pad" /></View>
+              </View>
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1 }}><Input label={`Purchase Rate (per ${maundKg}kg Man)`} value={editRate} onChangeText={setEditRate} keyboardType="numeric" /></View>
+                <View style={{ flex: 1 }}><Input label="Low Stock Reminder (Min Man)" value={editMinMan} onChangeText={setEditMinMan} keyboardType="numeric" placeholder="e.g. 5" /></View>
+              </View>
+              <Input label="Vehicle #" value={editVehicle} onChangeText={setEditVehicle} placeholder="Optional" />
+              <Input label="Notes" value={editNotes} onChangeText={setEditNotes} placeholder="Optional" />
+            </ScrollView>
+            {editError && (
+              <View style={{ backgroundColor: theme.danger + '15', borderColor: theme.danger, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{editError}</Text>
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <Button title="Cancel" variant="outline" onPress={() => setEditLot(null)} style={{ flex: 1 }} />
+              <Button title="Save Changes" onPress={handleSaveEditLot} style={{ flex: 1 }} />
+            </View>
+          </Card>
         </View>
       </Modal>
     </ScrollView>

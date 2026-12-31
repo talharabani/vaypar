@@ -1352,6 +1352,62 @@ export async function createLot(
   };
 }
 
+export async function updateLot(
+  businessId: string,
+  lotId: string,
+  updates: {
+    productName?: string;
+    gradeName?: string;
+    bagCount?: number;
+    purchaseRatePaisa?: number;
+    vehicleNumber?: string;
+    notes?: string;
+    minStockGrams?: number;
+  }
+): Promise<CommissionLot> {
+  await ensureCommissionDefaults(businessId);
+  const db = await getDB();
+  const lot = await db.getFirstAsync<CommissionLot>(
+    'SELECT * FROM commission_lots WHERE id = ? AND businessId = ?',
+    [lotId, businessId]
+  );
+  if (!lot) throw new Error('Stock lot not found.');
+
+  const nextProductName = updates.productName?.trim() || lot.productName;
+  const nextGradeName = updates.gradeName?.trim() || lot.gradeName;
+  const nextBagCount = updates.bagCount !== undefined ? Math.max(0, Math.round(updates.bagCount)) : lot.bagCount;
+  const nextRatePaisa = updates.purchaseRatePaisa !== undefined ? Math.max(0, Math.round(updates.purchaseRatePaisa)) : lot.purchaseRatePaisa;
+  const nextVehicle = updates.vehicleNumber !== undefined ? updates.vehicleNumber.trim() : lot.vehicleNumber;
+  const nextNotes = updates.notes !== undefined ? updates.notes.trim() : lot.notes;
+  const now = new Date().toISOString();
+
+  await db.runAsync(
+    `UPDATE commission_lots
+     SET productName = ?, gradeName = ?, bagCount = ?, purchaseRatePaisa = ?, vehicleNumber = ?, notes = ?, lastUpdated = ?
+     WHERE id = ? AND businessId = ?`,
+    [nextProductName, nextGradeName, nextBagCount, nextRatePaisa, nextVehicle, nextNotes, now, lotId, businessId]
+  );
+
+  if (updates.minStockGrams !== undefined && lot.productId) {
+    await db.runAsync(
+      'UPDATE commission_products SET minStockGrams = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
+      [Math.max(0, Math.round(updates.minStockGrams)), now, lot.productId, businessId]
+    );
+  }
+
+  await snapshotCommissionToWeb(businessId);
+  return {
+    ...lot,
+    productName: nextProductName,
+    gradeName: nextGradeName,
+    bagCount: nextBagCount,
+    purchaseRatePaisa: nextRatePaisa,
+    vehicleNumber: nextVehicle,
+    notes: nextNotes,
+    lastUpdated: now,
+  };
+}
+
 export async function recordLotAdjustment(
   businessId: string,
   input: {
