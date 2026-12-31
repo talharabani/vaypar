@@ -315,7 +315,8 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
               settings,
               party,
-              entries
+              entries,
+              true
             );
             return printA4Html(html);
           }}
@@ -332,7 +333,8 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
               settings,
               party,
-              entries
+              entries,
+              true
             );
             return shareOrDownloadPdf(html, `Khata_${party.name.replace(/\s+/g, '_')}`);
           }}
@@ -341,7 +343,8 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
               settings,
               party,
-              entries
+              entries,
+              true
             );
             const waText = buildKhataWhatsAppMessage(
               user?.businessName || 'Commission Shop',

@@ -103,6 +103,9 @@ export function KhataTab({
   const [newAcctOpenBal, setNewAcctOpenBal] = useState('0');
   const [newAcctDir, setNewAcctDir] = useState<'lena' | 'dena'>('lena');
 
+  const didAutoOpenInitialRef = React.useRef(false);
+  const selectedPartyIdRef = React.useRef<string | null>(null);
+
   const loadParties = useCallback(async () => {
     setLoading(true);
     try {
@@ -110,14 +113,15 @@ export function KhataTab({
         ? await commissionDb.searchParties(businessId, searchQuery)
         : await commissionDb.getParties(businessId);
       setParties(list);
-      if (selectedParty) {
-        const refreshed = list.find((p) => p.id === selectedParty.id) || null;
+      const activeId = selectedPartyIdRef.current;
+      if (activeId) {
+        const refreshed = list.find((p) => p.id === activeId) || null;
         setSelectedParty(refreshed);
       }
     } finally {
       setLoading(false);
     }
-  }, [businessId, searchQuery, selectedParty?.id]);
+  }, [businessId, searchQuery]);
 
   const loadPartyDetail = useCallback(
     async (party: CommissionParty) => {
@@ -150,20 +154,22 @@ export function KhataTab({
 
   useEffect(() => {
     if (initialPartyQuery) {
+      didAutoOpenInitialRef.current = false;
       setSearchQuery(initialPartyQuery);
     }
   }, [initialPartyQuery]);
 
   useEffect(() => {
-    if (initialPartyQuery && parties.length > 0 && !selectedParty) {
+    if (initialPartyQuery && !didAutoOpenInitialRef.current && parties.length > 0 && !selectedParty) {
       const q = initialPartyQuery.trim().toLowerCase();
       const exact = parties.find(
         (p) => p.phone?.toLowerCase() === q || p.name.toLowerCase() === q
       );
-      if (exact) {
-        setSelectedParty(exact);
-      } else if (parties.length === 1) {
-        setSelectedParty(parties[0]);
+      const target = exact || (parties.length === 1 ? parties[0] : null);
+      if (target) {
+        didAutoOpenInitialRef.current = true;
+        selectedPartyIdRef.current = target.id;
+        setSelectedParty(target);
       }
     }
   }, [initialPartyQuery, parties, selectedParty]);
@@ -387,7 +393,14 @@ export function KhataTab({
             </Card>
           ) : (
             filteredParties.map((p) => (
-              <TouchableOpacity key={p.id} onPress={() => setSelectedParty(p)} activeOpacity={0.8}>
+              <TouchableOpacity
+                key={p.id}
+                onPress={() => {
+                  selectedPartyIdRef.current = p.id;
+                  setSelectedParty(p);
+                }}
+                activeOpacity={0.8}
+              >
                 <Card style={styles.partyRow}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -437,6 +450,8 @@ export function KhataTab({
             <View style={styles.profileTop}>
               <TouchableOpacity
                 onPress={() => {
+                  didAutoOpenInitialRef.current = true;
+                  selectedPartyIdRef.current = null;
                   setSelectedParty(null);
                   loadParties();
                 }}
@@ -484,21 +499,14 @@ export function KhataTab({
                   setPayModalOpen(true);
                 }}
               />
-              <Button title="Manual Entry" size="small" variant="outline" onPress={() => setManualModalOpen(true)} />
-              {onPrintPartyThermal && (
-                <Button title="Thermal Parchi" size="small" variant="outline" onPress={() => onPrintPartyThermal(selectedParty, entries)} />
-              )}
               {onExportPartyPdf && (
-                <Button title="Download PDF" size="small" variant="outline" onPress={() => onExportPartyPdf(selectedParty, entries)} />
-              )}
-              {onExportPartyExcel && (
-                <Button title="Excel/CSV" size="small" variant="outline" onPress={() => onExportPartyExcel(selectedParty, entries)} />
-              )}
-              {onPrintPartyStatement && (
-                <Button title="Print A4" size="small" variant="outline" onPress={() => onPrintPartyStatement(selectedParty, entries)} />
+                <Button title="Download" size="small" variant="outline" onPress={() => onExportPartyPdf(selectedParty, entries)} />
               )}
               {onSharePartyWhatsApp && (
                 <Button title="WhatsApp" size="small" variant="outline" onPress={() => onSharePartyWhatsApp(selectedParty, entries)} />
+              )}
+              {onPrintPartyStatement && (
+                <Button title="Print (اردو پرنٹ)" size="small" variant="outline" onPress={() => onPrintPartyStatement(selectedParty, entries)} />
               )}
             </View>
           </Card>

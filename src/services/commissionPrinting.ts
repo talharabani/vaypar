@@ -556,31 +556,32 @@ export function generateKhataStatementHTML(
   shop: ShopPrintInfo,
   settings: CommissionSettings,
   party: CommissionParty,
-  entries: CommissionLedgerEntry[]
+  entries: CommissionLedgerEntry[],
+  forceUrdu = false
 ): string {
-  const isRtl = settings.language === 'ur';
+  const isRtl = forceUrdu || settings.language === 'ur';
   const balLabel =
     party.balancePaisa > 0
-      ? `${formatPaisa(party.balancePaisa)} (${isRtl ? 'لینا' : 'To Receive / Lena'})`
+      ? `${formatPaisa(party.balancePaisa)} (${isRtl ? 'لینا / پیشگی' : 'To Receive / Lena'})`
       : party.balancePaisa < 0
         ? `${formatPaisa(Math.abs(party.balancePaisa))} (${isRtl ? 'دینا' : 'To Pay / Dena'})`
-        : 'Rs 0 (Settled)';
+        : isRtl ? '0 روپے (صاف)' : 'Rs 0 (Settled)';
 
   const rows = entries
     .map((e) => {
       const rBal =
         e.runningBalancePaisa > 0
-          ? `${formatPaisa(e.runningBalancePaisa)} Lena`
+          ? `${formatPaisa(e.runningBalancePaisa)} ${isRtl ? 'لینا' : 'Lena'}`
           : e.runningBalancePaisa < 0
-            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} Dena`
+            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} ${isRtl ? 'دینا' : 'Dena'}`
             : 'Rs 0';
       return `
         <tr>
           <td>${escapeHtml(e.entryDate)}</td>
           <td>${escapeHtml(e.entryNumber)}</td>
           <td>${escapeHtml(e.description)}</td>
-          <td>${escapeHtml(e.productName ? `${e.productName} (${e.gradeName})` : '-')}</td>
-          <td>${e.weightGrams > 0 ? escapeHtml(formatWeight(e.weightGrams, e.maundKgSnapshot, settings.language)) : '-'}</td>
+          <td>${escapeHtml(e.productName ? `${isRtl ? romanToUrduForSlip(e.productName) : e.productName} (${e.gradeName})` : '-')}</td>
+          <td>${e.weightGrams > 0 ? escapeHtml(formatWeight(e.weightGrams, e.maundKgSnapshot, isRtl ? 'ur' : settings.language)) : '-'}</td>
           <td class="num">${e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}</td>
           <td class="num">${e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}</td>
           <td class="num"><strong>${rBal}</strong></td>
@@ -588,6 +589,7 @@ export function generateKhataStatementHTML(
     })
     .join('');
 
+  const partyDisplay = isRtl ? romanToUrduForSlip(party.name) : party.name;
   const body = `
     <div class="header">
       <div>
@@ -597,7 +599,7 @@ export function generateKhataStatementHTML(
       </div>
       <div>
         <span class="badge">${isRtl ? 'کھاتہ اسٹیٹمنٹ' : 'KHATA STATEMENT'}</span>
-        <div style="font-weight:800;margin-top:6px;">${escapeHtml(party.name)} (${escapeHtml(party.accountNumber)})</div>
+        <div style="font-weight:800;margin-top:6px;">${escapeHtml(partyDisplay)} (${escapeHtml(party.accountNumber)})</div>
         <div class="muted">${escapeHtml(party.phone)} ${party.village ? `· ${escapeHtml(party.village)}` : ''}</div>
       </div>
     </div>
@@ -610,8 +612,8 @@ export function generateKhataStatementHTML(
           <th>${isRtl ? 'تفصیل' : 'Description'}</th>
           <th>${isRtl ? 'جنس' : 'Item'}</th>
           <th>${isRtl ? 'وزن' : 'Weight'}</th>
-          <th class="num">${isRtl ? 'نام (Debit)' : 'Debit (Naam)'}</th>
-          <th class="num">${isRtl ? 'جمع (Credit)' : 'Credit (Jama)'}</th>
+          <th class="num">${isRtl ? 'نام (دیے)' : 'Debit (Naam)'}</th>
+          <th class="num">${isRtl ? 'جمع (وصول)' : 'Credit (Jama)'}</th>
           <th class="num">${isRtl ? 'بقایا' : 'Balance'}</th>
         </tr>
       </thead>
