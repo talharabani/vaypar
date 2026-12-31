@@ -27,7 +27,7 @@ import { useBusinessCategory } from '../context/BusinessContext';
 import { useDatabase } from '../context/DatabaseContext';
 import { useRecentActivity } from '../context/RecentActivityContext';
 import { useTheme } from '../hooks/use-theme';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { shareSalesReportPDF } from '../services/pdfGenerator';
 import * as commissionDb from '../services/commissionDb';
 import { fromGrams, toPaisa } from '../services/commissionMath';
@@ -498,6 +498,12 @@ export default function BillsScreen() {
   useEffect(() => {
     loadCommissionStock();
   }, [loadCommissionStock]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCommissionStock();
+    }, [loadCommissionStock])
+  );
 
   // Filtered products list for product picker modal (merges Mandi Stock lots when in Commission Shop)
   const filteredProducts = useMemo(() => {

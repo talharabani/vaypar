@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -139,6 +140,12 @@ export function KhataTab({
     loadParties();
   }, [loadParties]);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadParties();
+    }, [loadParties])
+  );
+
   useEffect(() => {
     if (selectedParty) {
       loadPartyDetail(selectedParty);
@@ -174,6 +181,16 @@ export function KhataTab({
     }
     return { totalDebitPaisa, totalCreditPaisa };
   }, [entries]);
+
+  const khataTotals = useMemo(() => {
+    let totalLenaPaisa = 0;
+    let totalDenaPaisa = 0;
+    for (const p of parties) {
+      if (p.balancePaisa > 0) totalLenaPaisa += p.balancePaisa;
+      else if (p.balancePaisa < 0) totalDenaPaisa += Math.abs(p.balancePaisa);
+    }
+    return { totalLenaPaisa, totalDenaPaisa };
+  }, [parties]);
 
   const filteredParties = useMemo(() => {
     return parties.filter((p) => {
@@ -290,6 +307,28 @@ export function KhataTab({
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       {!selectedParty ? (
         <View style={{ gap: 12 }}>
+          {/* Khata Overall Summary */}
+          <View style={styles.summaryRow}>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL RECEIVABLES (LENA)</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
+                {formatPaisa(khataTotals.totalLenaPaisa)}
+              </Text>
+            </Card>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PAYABLES (DENA)</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
+                {formatPaisa(khataTotals.totalDenaPaisa)}
+              </Text>
+            </Card>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>ACTIVE ACCOUNTS</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.text, marginTop: 4 }}>
+                {parties.length}
+              </Text>
+            </Card>
+          </View>
+
           <Card style={styles.card}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
               <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
@@ -386,7 +425,13 @@ export function KhataTab({
           {/* Party Profile Header */}
           <Card style={styles.card}>
             <View style={styles.profileTop}>
-              <TouchableOpacity onPress={() => setSelectedParty(null)} style={styles.backBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedParty(null);
+                  loadParties();
+                }}
+                style={styles.backBtn}
+              >
                 <Ionicons name="arrow-back" size={20} color={theme.text} />
               </TouchableOpacity>
               <View style={{ flex: 1 }}>

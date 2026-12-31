@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
@@ -35,6 +35,7 @@ import { useDatabase } from '../context/DatabaseContext';
 import { useRecentActivity } from '../context/RecentActivityContext';
 import { useThemeContext } from '../context/ThemeContext';
 import { useTheme } from '../hooks/use-theme';
+import * as commissionDb from '../services/commissionDb';
 import * as gymDb from '../services/gymDb';
 import * as inventoryDb from '../services/inventoryDb';
 import * as queueDb from '../services/queueDb';
@@ -144,6 +145,16 @@ export default function DashboardScreen() {
 
   const [warrantyStats, setWarrantyStats] = useState<warrantyDb.WarrantyStats | null>(null);
   const [queueStats, setQueueStats] = useState<queueDb.QueueStats | null>(null);
+  const [commissionStats, setCommissionStats] = useState<{
+    stockValueRs: number;
+    stockKg: number;
+    stockMaunds: number;
+    lotsCount: number;
+    receivablesRs: number;
+    receivablesCount: number;
+    payablesRs: number;
+    payablesCount: number;
+  } | null>(null);
   const [totalCreditOutstanding, setTotalCreditOutstanding] = useState<number>(0);
   const [pendingCreditCount, setPendingCreditCount] = useState<number>(0);
 
@@ -228,6 +239,50 @@ export default function DashboardScreen() {
         await queueDb.initQueueTables();
         const qs = await queueDb.getQueueStats(businessId);
         setQueueStats(qs);
+      } else if (categoryId === 'commission_shop') {
+        const [lots, parties, sett] = await Promise.all([
+          commissionDb.getLots(businessId),
+          commissionDb.getParties(businessId),
+          commissionDb.getCommissionSettings(businessId),
+        ]);
+        const maundKg = sett.maundKg || 40;
+        let stockValuePaisa = 0;
+        let stockGrams = 0;
+        let activeLots = 0;
+        for (const lot of lots) {
+          if (lot.remainingGrams > 0) {
+            activeLots += 1;
+            stockGrams += lot.remainingGrams;
+            const ratePaisa = lot.purchaseRatePaisa || 0;
+            if (ratePaisa > 0) {
+              const divisor = lot.purchaseRateUnit === 'kg' ? 1000 : maundKg * 1000;
+              stockValuePaisa += Math.round((lot.remainingGrams / divisor) * ratePaisa);
+            }
+          }
+        }
+        let receivablesPaisa = 0;
+        let receivablesCount = 0;
+        let payablesPaisa = 0;
+        let payablesCount = 0;
+        for (const p of parties) {
+          if (p.balancePaisa > 0) {
+            receivablesPaisa += p.balancePaisa;
+            receivablesCount += 1;
+          } else if (p.balancePaisa < 0) {
+            payablesPaisa += Math.abs(p.balancePaisa);
+            payablesCount += 1;
+          }
+        }
+        setCommissionStats({
+          stockValueRs: Math.round(stockValuePaisa / 100),
+          stockKg: Number((stockGrams / 1000).toFixed(1)),
+          stockMaunds: Math.floor(stockGrams / (maundKg * 1000)),
+          lotsCount: activeLots,
+          receivablesRs: Math.round(receivablesPaisa / 100),
+          receivablesCount,
+          payablesRs: Math.round(payablesPaisa / 100),
+          payablesCount,
+        });
       }
     } catch (e) {
       console.warn('[Dashboard] Domain load warning:', e);
@@ -237,6 +292,12 @@ export default function DashboardScreen() {
   useEffect(() => {
     loadDomainData();
   }, [loadDomainData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDomainData();
+    }, [loadDomainData])
+  );
 
   // Aggregate financial metrics
   const metrics = useMemo(() => {
@@ -914,20 +975,20 @@ export default function DashboardScreen() {
           </Card>
         </View>
 
-        {/* Card 3: Customer Credit Receivables with Hover */}
+        {/* Card 3: Customer Credit / Receivables (Lena) with Hover */}
         <View style={{ flex: isMobile ? undefined : 1, width: isMobile ? '48%' : undefined, minWidth: isMobile ? 140 : 160 }}>
           <Card
             hoverable
-            onPress={() => router.push('/udhar' as any)}
+            onPress={() => router.push((categoryId === 'commission_shop' ? '/commission/khata' : '/udhar') as any)}
             style={[styles.kpiCard, { backgroundColor: '#FFFFFF', borderColor: '#EAECEF', borderWidth: 1, borderRadius: 18, minHeight: 128, justifyContent: 'space-between', padding: 16 }]}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
               <View style={{
                 width: 32, height: 32, borderRadius: 16,
-                backgroundColor: totalCreditOutstanding > 0 ? '#FEE2E2' : '#F5F2EC',
+                backgroundColor: (categoryId === 'commission_shop' ? (commissionStats?.receivablesRs || 0) : totalCreditOutstanding) > 0 ? '#FEE2E2' : '#F5F2EC',
                 alignItems: 'center', justifyContent: 'center',
               }}>
-                <Ionicons name="wallet-outline" size={16} color={totalCreditOutstanding > 0 ? '#DC2626' : '#1A1A1A'} />
+                <Ionicons name="wallet-outline" size={16} color={(categoryId === 'commission_shop' ? (commissionStats?.receivablesRs || 0) : totalCreditOutstanding) > 0 ? '#DC2626' : '#1A1A1A'} />
               </View>
               <View style={{
                 width: 24, height: 24, borderRadius: 12,
@@ -940,10 +1001,10 @@ export default function DashboardScreen() {
             
             <View style={{ marginVertical: 4 }}>
               <Text style={{ color: '#6C727F', fontSize: 11.5, fontWeight: '600' }}>
-                Customer Credit
+                {categoryId === 'commission_shop' ? 'Receivables (Lena)' : 'Customer Credit'}
               </Text>
-              <Text style={{ color: totalCreditOutstanding > 0 ? '#DC2626' : '#111318', fontSize: 24, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
-                {totalCreditOutstanding.toLocaleString('en-IN')}
+              <Text style={{ color: (categoryId === 'commission_shop' ? (commissionStats?.receivablesRs || 0) : totalCreditOutstanding) > 0 ? '#DC2626' : '#111318', fontSize: 24, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
+                {(categoryId === 'commission_shop' ? (commissionStats?.receivablesRs || 0) : totalCreditOutstanding).toLocaleString('en-IN')}
               </Text>
             </View>
             
@@ -951,21 +1012,23 @@ export default function DashboardScreen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 4,
-              backgroundColor: totalCreditOutstanding > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(108, 114, 127, 0.1)',
+              backgroundColor: (categoryId === 'commission_shop' ? (commissionStats?.payablesRs || 0) > 0 || (commissionStats?.receivablesRs || 0) > 0 : totalCreditOutstanding > 0) ? 'rgba(239, 68, 68, 0.12)' : 'rgba(108, 114, 127, 0.1)',
               alignSelf: 'flex-start',
               paddingHorizontal: 7,
               paddingVertical: 2,
               borderRadius: 10,
             }}>
-              <Ionicons name={totalCreditOutstanding > 0 ? "alert-circle-outline" : "checkmark-circle-outline"} size={11} color={totalCreditOutstanding > 0 ? "#DC2626" : "#6C727F"} />
-              <Text style={{ color: totalCreditOutstanding > 0 ? '#DC2626' : '#6C727F', fontSize: 10, fontWeight: '700' }}>
-                {totalCreditOutstanding > 0 ? `${pendingCreditCount} Pending` : 'All Cleared'}
+              <Ionicons name="alert-circle-outline" size={11} color="#DC2626" />
+              <Text style={{ color: '#DC2626', fontSize: 10, fontWeight: '700' }}>
+                {categoryId === 'commission_shop'
+                  ? `Dena: PKR ${(commissionStats?.payablesRs || 0).toLocaleString('en-IN')}`
+                  : (totalCreditOutstanding > 0 ? `${pendingCreditCount} Pending` : 'All Cleared')}
               </Text>
             </View>
           </Card>
         </View>
 
-        {/* Card 4: Products in Catalog with Hover */}
+        {/* Card 4: Stock Value / Products in Catalog with Hover */}
         <View style={{ flex: isMobile ? undefined : 1, width: isMobile ? '48%' : undefined, minWidth: isMobile ? 140 : 160 }}>
           <Card
             hoverable
@@ -987,17 +1050,21 @@ export default function DashboardScreen() {
                 borderRadius: 8,
               }}>
                 <Text style={{ fontSize: 9, fontWeight: '800', color: '#1A1A1A' }}>
-                  {totalStockUnits} Units
+                  {categoryId === 'commission_shop'
+                    ? `${(commissionStats?.stockMaunds || 0).toLocaleString('en-IN')} Man`
+                    : `${totalStockUnits} Units`}
                 </Text>
               </View>
             </View>
             
             <View style={{ marginVertical: 4 }}>
               <Text style={{ color: '#6C727F', fontSize: 11.5, fontWeight: '600' }}>
-                Total Products
+                {categoryId === 'commission_shop' ? 'Stock Value' : 'Total Products'}
               </Text>
-              <Text style={{ color: '#111318', fontSize: 24, fontWeight: '800', marginTop: 2 }}>
-                {totalProductsCount.toLocaleString('en-US')}
+              <Text style={{ color: '#111318', fontSize: 24, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
+                {categoryId === 'commission_shop'
+                  ? (commissionStats?.stockValueRs || 0).toLocaleString('en-IN')
+                  : totalProductsCount.toLocaleString('en-US')}
               </Text>
             </View>
             
@@ -1005,15 +1072,19 @@ export default function DashboardScreen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 4,
-              backgroundColor: lowStockCount > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(34, 197, 94, 0.12)',
+              backgroundColor: categoryId === 'commission_shop'
+                ? 'rgba(34, 197, 94, 0.12)'
+                : (lowStockCount > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(34, 197, 94, 0.12)'),
               alignSelf: 'flex-start',
               paddingHorizontal: 7,
               paddingVertical: 2,
               borderRadius: 10,
             }}>
-              <Ionicons name={lowStockCount > 0 ? "alert-circle-outline" : "pricetag-outline"} size={11} color={lowStockCount > 0 ? "#DC2626" : "#22C55E"} />
-              <Text style={{ color: lowStockCount > 0 ? '#DC2626' : '#22C55E', fontSize: 10, fontWeight: '700' }}>
-                {lowStockCount > 0 ? `${lowStockCount} Low Stock` : `${totalProductsCount} in Catalog`}
+              <Ionicons name="pricetag-outline" size={11} color={categoryId === 'commission_shop' || lowStockCount === 0 ? '#22C55E' : '#DC2626'} />
+              <Text style={{ color: categoryId === 'commission_shop' || lowStockCount === 0 ? '#22C55E' : '#DC2626', fontSize: 10, fontWeight: '700' }}>
+                {categoryId === 'commission_shop'
+                  ? `${(commissionStats?.stockKg || 0).toLocaleString('en-IN')} kg · ${commissionStats?.lotsCount || 0} lots`
+                  : (lowStockCount > 0 ? `${lowStockCount} Low Stock` : `${totalProductsCount} in Catalog`)}
               </Text>
             </View>
           </Card>
@@ -1067,6 +1138,13 @@ export default function DashboardScreen() {
         { label: 'Track Warranty', icon: 'shield-checkmark', route: '/warranty', color: theme.secondary },
         { label: 'Product Serial', icon: 'cube', route: '/products', color: theme.warning },
         { label: 'Customer Credit', icon: 'cash', route: '/udhar', color: theme.success },
+      ];
+    } else if (categoryId === 'commission_shop') {
+      actions = [
+        { label: 'POS / Billing', icon: 'cart', route: '/bills', color: theme.primary },
+        { label: 'Stock / Maal', icon: 'cube', route: '/commission/lots', color: theme.secondary },
+        { label: 'Khata Ledger', icon: 'book', route: '/commission/khata', color: theme.success },
+        { label: 'Payables (Dena)', icon: 'cash', route: '/commission/payables', color: theme.danger },
       ];
     } else {
       // General / Retail

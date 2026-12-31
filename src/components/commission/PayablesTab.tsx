@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -68,6 +68,12 @@ export function PayablesTab({
   useEffect(() => {
     loadPayables();
   }, [loadPayables]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPayables();
+    }, [loadPayables])
+  );
 
   const payableParties = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
