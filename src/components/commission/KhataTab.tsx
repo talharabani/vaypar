@@ -34,18 +34,22 @@ export function KhataTab({
   businessId,
   settings,
   createdBy,
+  initialPartyQuery,
   onExportPartyPdf,
   onExportPartyExcel,
   onPrintPartyStatement,
+  onPrintPartyThermal,
   onSharePartyWhatsApp,
   onOpenPaymentSlip,
 }: {
   businessId: string;
   settings: CommissionSettings;
   createdBy: string;
+  initialPartyQuery?: string;
   onExportPartyPdf?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
   onExportPartyExcel?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
   onPrintPartyStatement?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
+  onPrintPartyThermal?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
   onSharePartyWhatsApp?: (party: CommissionParty, entries: CommissionLedgerEntry[]) => void;
   onOpenPaymentSlip?: (paymentId: string) => void;
 }) {
@@ -56,7 +60,7 @@ export function KhataTab({
 
   const [loading, setLoading] = useState(true);
   const [parties, setParties] = useState<CommissionParty[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialPartyQuery || '');
   const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
   const [unpaidOnly, setUnpaidOnly] = useState(false);
 
@@ -140,6 +144,36 @@ export function KhataTab({
       loadPartyDetail(selectedParty);
     }
   }, [selectedParty, loadPartyDetail]);
+
+  useEffect(() => {
+    if (initialPartyQuery) {
+      setSearchQuery(initialPartyQuery);
+    }
+  }, [initialPartyQuery]);
+
+  useEffect(() => {
+    if (initialPartyQuery && parties.length > 0 && !selectedParty) {
+      const q = initialPartyQuery.trim().toLowerCase();
+      const exact = parties.find(
+        (p) => p.phone?.toLowerCase() === q || p.name.toLowerCase() === q
+      );
+      if (exact) {
+        setSelectedParty(exact);
+      } else if (parties.length === 1) {
+        setSelectedParty(parties[0]);
+      }
+    }
+  }, [initialPartyQuery, parties, selectedParty]);
+
+  const summaryTotals = useMemo(() => {
+    let totalDebitPaisa = 0;
+    let totalCreditPaisa = 0;
+    for (const e of entries) {
+      totalDebitPaisa += e.debitPaisa || 0;
+      totalCreditPaisa += e.creditPaisa || 0;
+    }
+    return { totalDebitPaisa, totalCreditPaisa };
+  }, [entries]);
 
   const filteredParties = useMemo(() => {
     return parties.filter((p) => {
@@ -380,8 +414,11 @@ export function KhataTab({
             <View style={styles.actionRow}>
               <Button title="Payment / Peshgi" size="small" onPress={() => setPayModalOpen(true)} />
               <Button title="Manual Entry" size="small" variant="outline" onPress={() => setManualModalOpen(true)} />
+              {onPrintPartyThermal && (
+                <Button title="Thermal Parchi" size="small" variant="outline" onPress={() => onPrintPartyThermal(selectedParty, entries)} />
+              )}
               {onExportPartyPdf && (
-                <Button title="PDF" size="small" variant="outline" onPress={() => onExportPartyPdf(selectedParty, entries)} />
+                <Button title="Download PDF" size="small" variant="outline" onPress={() => onExportPartyPdf(selectedParty, entries)} />
               )}
               {onExportPartyExcel && (
                 <Button title="Excel/CSV" size="small" variant="outline" onPress={() => onExportPartyExcel(selectedParty, entries)} />
@@ -394,6 +431,35 @@ export function KhataTab({
               )}
             </View>
           </Card>
+
+          {/* Personalized Account Summary */}
+          <View style={styles.summaryRow}>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PURCHASED / NAAM</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
+                {formatPaisa(summaryTotals.totalDebitPaisa)}
+              </Text>
+            </Card>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PAID / JAMA</Text>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
+                {formatPaisa(summaryTotals.totalCreditPaisa)}
+              </Text>
+            </Card>
+            <Card style={styles.summaryCard}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>CURRENT BALANCE</Text>
+              <Text
+                style={{
+                  fontSize: 17,
+                  fontWeight: '800',
+                  color: selectedParty.balancePaisa > 0 ? theme.success : selectedParty.balancePaisa < 0 ? theme.danger : theme.text,
+                  marginTop: 4,
+                }}
+              >
+                {formatBalanceLabel(selectedParty.balancePaisa)}
+              </Text>
+            </Card>
+          </View>
 
           {/* Filters */}
           <Card style={styles.card}>
@@ -425,79 +491,7 @@ export function KhataTab({
                   </TouchableOpacity>
                 ))}
               </View>
-              {/* Full-Screen New Account Modal */}
-      <Modal visible={newAcctOpen} transparent={false} animationType="slide" onRequestClose={() => setNewAcctOpen(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>New Khata Account</Text>
-              <TouchableOpacity onPress={() => setNewAcctOpen(false)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Account Type</Text>
-              <View style={styles.filterRow}>
-                {([
-                  ['farmer', 'Zamindar (زمیندار)'],
-                  ['buyer', 'Customer (عام کسٹمر)'],
-                  ['aarhti', 'Aarhtiya (آڑھتی)'],
-                  ['both', 'Both'],
-                ] as const).map(([r, label]) => (
-                  <TouchableOpacity
-                    key={r}
-                    onPress={() => setNewAcctRole(r)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: newAcctRole === r ? theme.primary : theme.background,
-                        borderColor: newAcctRole === r ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: newAcctRole === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Input label="Full Name *" value={newAcctName} onChangeText={setNewAcctName} placeholder="e.g. Haji Ali Muhammad" />
-              <Input label="Phone" value={newAcctPhone} onChangeText={setNewAcctPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
-              <Input label="Village / Mandi" value={newAcctVillage} onChangeText={setNewAcctVillage} placeholder="e.g. Chak 45 / Ghalla Mandi" />
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Opening Balance (PKR)" value={newAcctOpenBal} onChangeText={setNewAcctOpenBal} keyboardType="numeric" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Balance Type</Text>
-                  <View style={styles.filterRow}>
-                    {(['lena', 'dena'] as const).map((d) => (
-                      <TouchableOpacity
-                        key={d}
-                        onPress={() => setNewAcctDir(d)}
-                        style={[
-                          styles.chip,
-                          {
-                            flex: 1,
-                            alignItems: 'center',
-                            backgroundColor: newAcctDir === d ? theme.primary : theme.background,
-                            borderColor: newAcctDir === d ? theme.primary : theme.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: newAcctDir === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                          {d === 'lena' ? 'Lena' : 'Dena'}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              </View>
             </ScrollView>
-            <View style={styles.modalFooter}>
-              <Button title="Cancel" variant="outline" onPress={() => setNewAcctOpen(false)} style={{ flex: 1 }} />
-              <Button title="Create Khata" onPress={handleSaveNewAccount} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
-      </Modal>
-    </ScrollView>
           </Card>
 
           {/* Running Khata Table */}
@@ -505,6 +499,64 @@ export function KhataTab({
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Khata Ledger ({entries.length})</Text>
             {entries.length === 0 ? (
               <Text style={{ color: theme.textSecondary, fontSize: 13 }}>No entries match these filters.</Text>
+            ) : isDesktop ? (
+              <View>
+                <View style={[styles.tableHeader, { borderBottomColor: theme.border, backgroundColor: theme.background }]}>
+                  <Text style={[styles.th, { flex: 1.1, color: theme.textSecondary }]}>Date / Slip</Text>
+                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Item / Particulars</Text>
+                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Qty / Weight</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam (Debit)</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama (Credit)</Text>
+                  <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance</Text>
+                  <Text style={[styles.th, { flex: 0.7, textAlign: 'right', color: theme.textSecondary }]}>Action</Text>
+                </View>
+                {entries.map((e) => (
+                  <View key={e.id} style={[styles.tableRow, { borderBottomColor: theme.border }]}>
+                    <View style={{ flex: 1.1 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{e.entryDate}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{e.entryNumber}</Text>
+                    </View>
+                    <View style={{ flex: 2.2, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{e.description}</Text>
+                      {e.reversedAt ? (
+                        <Text style={{ fontSize: 11, color: theme.danger, marginTop: 2 }}>
+                          Reversed by {e.reversedBy} ({e.reversalReason})
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1.2 }}>
+                      {e.weightGrams > 0 ? (
+                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                          {e.productName} ({e.gradeName}) · {formatWeight(e.weightGrams, e.maundKgSnapshot)} @ {formatPaisa(e.ratePaisa)}/{e.rateUnit}
+                        </Text>
+                      ) : (
+                        <Text style={{ fontSize: 12, color: theme.textMuted }}>{e.entryType.toUpperCase()}</Text>
+                      )}
+                    </View>
+                    <Text style={{ flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '800', color: e.debitPaisa > 0 ? theme.danger : theme.textMuted }}>
+                      {e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}
+                    </Text>
+                    <Text style={{ flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '800', color: e.creditPaisa > 0 ? theme.success : theme.textMuted }}>
+                      {e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}
+                    </Text>
+                    <Text style={{ flex: 1.2, textAlign: 'right', fontSize: 12, fontWeight: '800', color: theme.text }}>
+                      {formatBalanceLabel(e.runningBalancePaisa)}
+                    </Text>
+                    <View style={{ flex: 0.7, alignItems: 'flex-end' }}>
+                      {!e.reversedAt && e.isReversal === 0 && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setReverseEntryTarget(e);
+                            setReverseReason('');
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: theme.warning }}>Reverse</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
             ) : (
               entries.map((e) => (
                 <View key={e.id} style={[styles.entryRow, { borderBottomColor: theme.border }]}>
@@ -748,79 +800,7 @@ export function KhataTab({
             <Input label="Date (YYYY-MM-DD)" value={manualDate} onChangeText={setManualDate} />
             <Input label="Amount (PKR)" value={manualAmount} onChangeText={setManualAmount} keyboardType="numeric" />
             <Input label="Description" value={manualDesc} onChangeText={setManualDesc} placeholder="Reason / details" />
-              {/* Full-Screen New Account Modal */}
-      <Modal visible={newAcctOpen} transparent={false} animationType="slide" onRequestClose={() => setNewAcctOpen(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>New Khata Account</Text>
-              <TouchableOpacity onPress={() => setNewAcctOpen(false)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Account Type</Text>
-              <View style={styles.filterRow}>
-                {([
-                  ['farmer', 'Zamindar (زمیندار)'],
-                  ['buyer', 'Customer (عام کسٹمر)'],
-                  ['aarhti', 'Aarhtiya (آڑھتی)'],
-                  ['both', 'Both'],
-                ] as const).map(([r, label]) => (
-                  <TouchableOpacity
-                    key={r}
-                    onPress={() => setNewAcctRole(r)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: newAcctRole === r ? theme.primary : theme.background,
-                        borderColor: newAcctRole === r ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: newAcctRole === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Input label="Full Name *" value={newAcctName} onChangeText={setNewAcctName} placeholder="e.g. Haji Ali Muhammad" />
-              <Input label="Phone" value={newAcctPhone} onChangeText={setNewAcctPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
-              <Input label="Village / Mandi" value={newAcctVillage} onChangeText={setNewAcctVillage} placeholder="e.g. Chak 45 / Ghalla Mandi" />
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Opening Balance (PKR)" value={newAcctOpenBal} onChangeText={setNewAcctOpenBal} keyboardType="numeric" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Balance Type</Text>
-                  <View style={styles.filterRow}>
-                    {(['lena', 'dena'] as const).map((d) => (
-                      <TouchableOpacity
-                        key={d}
-                        onPress={() => setNewAcctDir(d)}
-                        style={[
-                          styles.chip,
-                          {
-                            flex: 1,
-                            alignItems: 'center',
-                            backgroundColor: newAcctDir === d ? theme.primary : theme.background,
-                            borderColor: newAcctDir === d ? theme.primary : theme.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: newAcctDir === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                          {d === 'lena' ? 'Lena' : 'Dena'}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              </View>
             </ScrollView>
-            <View style={styles.modalFooter}>
-              <Button title="Cancel" variant="outline" onPress={() => setNewAcctOpen(false)} style={{ flex: 1 }} />
-              <Button title="Create Khata" onPress={handleSaveNewAccount} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
-      </Modal>
-    </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setManualModalOpen(false)} style={{ flex: 1 }} />
               <Button title="Post Entry" onPress={handleManualEntry} style={{ flex: 1 }} />
@@ -842,79 +822,7 @@ export function KhataTab({
                 Original entries are never deleted. A compensating reversal entry will be posted with an audit trail.
               </Text>
               <Input label="Reversal Reason (Required)" value={reverseReason} onChangeText={setReverseReason} placeholder="e.g. Wrong weight entered" />
-              {/* Full-Screen New Account Modal */}
-      <Modal visible={newAcctOpen} transparent={false} animationType="slide" onRequestClose={() => setNewAcctOpen(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: theme.background }]}>
-          <Card style={[styles.modalBox, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>New Khata Account</Text>
-              <TouchableOpacity onPress={() => setNewAcctOpen(false)} style={{ padding: 6 }}><Ionicons name="close" size={24} color={theme.text} /></TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ paddingVertical: 16 }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Account Type</Text>
-              <View style={styles.filterRow}>
-                {([
-                  ['farmer', 'Zamindar (زمیندار)'],
-                  ['buyer', 'Customer (عام کسٹمر)'],
-                  ['aarhti', 'Aarhtiya (آڑھتی)'],
-                  ['both', 'Both'],
-                ] as const).map(([r, label]) => (
-                  <TouchableOpacity
-                    key={r}
-                    onPress={() => setNewAcctRole(r)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: newAcctRole === r ? theme.primary : theme.background,
-                        borderColor: newAcctRole === r ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: newAcctRole === r ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Input label="Full Name *" value={newAcctName} onChangeText={setNewAcctName} placeholder="e.g. Haji Ali Muhammad" />
-              <Input label="Phone" value={newAcctPhone} onChangeText={setNewAcctPhone} keyboardType="phone-pad" placeholder="0300-1234567" />
-              <Input label="Village / Mandi" value={newAcctVillage} onChangeText={setNewAcctVillage} placeholder="e.g. Chak 45 / Ghalla Mandi" />
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <Input label="Opening Balance (PKR)" value={newAcctOpenBal} onChangeText={setNewAcctOpenBal} keyboardType="numeric" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Balance Type</Text>
-                  <View style={styles.filterRow}>
-                    {(['lena', 'dena'] as const).map((d) => (
-                      <TouchableOpacity
-                        key={d}
-                        onPress={() => setNewAcctDir(d)}
-                        style={[
-                          styles.chip,
-                          {
-                            flex: 1,
-                            alignItems: 'center',
-                            backgroundColor: newAcctDir === d ? theme.primary : theme.background,
-                            borderColor: newAcctDir === d ? theme.primary : theme.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: newAcctDir === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
-                          {d === 'lena' ? 'Lena' : 'Dena'}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              </View>
             </ScrollView>
-            <View style={styles.modalFooter}>
-              <Button title="Cancel" variant="outline" onPress={() => setNewAcctOpen(false)} style={{ flex: 1 }} />
-              <Button title="Create Khata" onPress={handleSaveNewAccount} style={{ flex: 1 }} />
-            </View>
-          </Card>
-        </View>
-      </Modal>
-    </ScrollView>
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setReverseEntryTarget(null)} style={{ flex: 1 }} />
               <Button title="Confirm Reversal" onPress={handleConfirmReverse} style={{ flex: 1 }} />
@@ -1012,6 +920,11 @@ const styles = StyleSheet.create({
   twoCol: { flexDirection: 'row', gap: 10 },
   sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 10 },
   entryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1 },
+  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  summaryCard: { flex: 1, minWidth: 150, padding: 14 },
+  tableHeader: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: 1, borderRadius: 6 },
+  th: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: 1 },
   modalOverlay: { flex: 1, padding: Platform.OS === 'web' ? 24 : 0, justifyContent: 'center', alignItems: 'center' },
   modalBox: { flex: 1, width: '100%', maxWidth: 880, borderRadius: Platform.OS === 'web' ? 20 : 0, padding: 20, paddingTop: Platform.OS === 'ios' ? 48 : 20 },
   fullModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12, borderBottomWidth: 1 },

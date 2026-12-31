@@ -392,6 +392,157 @@ export async function printThermalText(text: string): Promise<void> {
   await printA4Html(html);
 }
 
+export function generateKhataThermalSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  party: CommissionParty,
+  entries: CommissionLedgerEntry[]
+): string {
+  const isRtl = settings.language === 'ur';
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const e of entries) {
+    totalDebit += e.debitPaisa || 0;
+    totalCredit += e.creditPaisa || 0;
+  }
+
+  const balLabel =
+    party.balancePaisa > 0
+      ? `${formatPaisa(party.balancePaisa)} (${isRtl ? 'لینا' : 'LENA'})`
+      : party.balancePaisa < 0
+        ? `${formatPaisa(Math.abs(party.balancePaisa))} (${isRtl ? 'دینا' : 'DENA'})`
+        : 'Rs 0 (SETTLED)';
+
+  const rowsHtml = entries
+    .map((e) => {
+      const amtStr =
+        e.debitPaisa > 0
+          ? `Naam: ${formatPaisa(e.debitPaisa)}`
+          : e.creditPaisa > 0
+            ? `Jama: ${formatPaisa(e.creditPaisa)}`
+            : 'Rs 0';
+      const itemExtra =
+        e.weightGrams > 0
+          ? `<div style="font-size:10px;color:#333;">${escapeHtml(e.productName)} (${escapeHtml(e.gradeName)}) · ${escapeHtml(formatWeight(e.weightGrams, e.maundKgSnapshot || settings.maundKg, settings.language))}</div>`
+          : '';
+      const balStr =
+        e.runningBalancePaisa > 0
+          ? `${formatPaisa(e.runningBalancePaisa)} L`
+          : e.runningBalancePaisa < 0
+            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} D`
+            : '0';
+      return `
+        <div style="border-bottom:1px dashed #999;padding:4px 0;">
+          <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;">
+            <span>${escapeHtml(e.entryDate)} · ${escapeHtml(e.entryNumber)}</span>
+            <span>${amtStr}</span>
+          </div>
+          <div style="font-size:11px;margin-top:2px;">${escapeHtml(e.description)}</div>
+          ${itemExtra}
+          <div style="text-align:${isRtl ? 'left' : 'right'};font-size:10px;font-weight:700;">Bal: ${balStr}</div>
+        </div>`;
+    })
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="${isRtl ? 'ur' : 'en'}" dir="${isRtl ? 'rtl' : 'ltr'}">
+<head>
+  <meta charset="utf-8" />
+  <title>Khata Parchi - ${escapeHtml(party.name)}</title>
+  <style>
+    @page { margin: 2mm; size: 80mm auto; }
+    body {
+      font-family: ${isRtl ? "'Noto Nastaliq Urdu', Tahoma, sans-serif" : "'Courier New', monospace"};
+      width: 72mm;
+      margin: 0 auto;
+      padding: 6px;
+      color: #000;
+      font-size: 11px;
+      direction: ${isRtl ? 'rtl' : 'ltr'};
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 800; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; margin: 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="bold" style="font-size:15px;">${escapeHtml(shop.businessName)}</div>
+    ${settings.slipHeader ? `<div style="font-size:10px;">${escapeHtml(settings.slipHeader)}</div>` : ''}
+    ${shop.phone ? `<div style="font-size:10px;">Tel: ${escapeHtml(shop.phone)}</div>` : ''}
+    <div class="bold" style="margin-top:4px;font-size:12px;">${isRtl ? 'کھاتہ پرچی' : 'KHATA PARCHI'}</div>
+  </div>
+  <div class="divider"></div>
+  <div class="row"><span class="bold">${isRtl ? 'نام:' : 'Name:'}</span><span>${escapeHtml(party.name)}</span></div>
+  <div class="row"><span>${isRtl ? 'اکاؤنٹ:' : 'Acct #:'}</span><span>${escapeHtml(party.accountNumber)}</span></div>
+  ${party.phone ? `<div class="row"><span>${isRtl ? 'فون:' : 'Phone:'}</span><span>${escapeHtml(party.phone)}</span></div>` : ''}
+  ${party.village ? `<div class="row"><span>${isRtl ? 'پتہ:' : 'Area:'}</span><span>${escapeHtml(party.village)}</span></div>` : ''}
+  <div class="row"><span>${isRtl ? 'تاریخ:' : 'Printed:'}</span><span>${new Date().toLocaleDateString('en-PK')}</span></div>
+  <div class="divider"></div>
+  ${rowsHtml || `<div class="center" style="padding:8px 0;">No entries</div>`}
+  <div class="divider"></div>
+  <div class="row"><span>${isRtl ? 'کل نام (Debit):' : 'Total Naam:'}</span><span class="bold">${formatPaisa(totalDebit)}</span></div>
+  <div class="row"><span>${isRtl ? 'کل جمع (Credit):' : 'Total Jama:'}</span><span class="bold">${formatPaisa(totalCredit)}</span></div>
+  <div class="row" style="font-size:13px;margin-top:4px;border-top:1px solid #000;padding-top:4px;">
+    <span class="bold">${isRtl ? 'موجودہ بیلنس:' : 'NET BALANCE:'}</span>
+    <span class="bold">${balLabel}</span>
+  </div>
+  ${settings.slipFooter ? `<div class="center" style="margin-top:8px;font-size:10px;">${escapeHtml(settings.slipFooter)}</div>` : ''}
+</body>
+</html>`;
+}
+
+export async function printKhataThermalSlip(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  party: CommissionParty,
+  entries: CommissionLedgerEntry[]
+): Promise<void> {
+  const html = generateKhataThermalSlipHTML(shop, settings, party, entries);
+  if (Platform.OS === 'web') {
+    const win = window.open('', '_blank', 'width=420,height=700');
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 300);
+      return;
+    }
+  }
+  await Print.printAsync({ html });
+}
+
+export function buildKhataWhatsAppMessage(
+  shopName: string,
+  party: CommissionParty,
+  entries: CommissionLedgerEntry[]
+): string {
+  const balText =
+    party.balancePaisa > 0
+      ? `${formatPaisa(party.balancePaisa)} To Receive (Lena)`
+      : party.balancePaisa < 0
+        ? `${formatPaisa(Math.abs(party.balancePaisa))} To Pay (Dena)`
+        : 'Rs 0 (Settled)';
+
+  const recentLines = entries.slice(-10).map((e) => {
+    const amt = e.debitPaisa > 0 ? `Naam ${formatPaisa(e.debitPaisa)}` : `Jama ${formatPaisa(e.creditPaisa)}`;
+    return `• ${e.entryDate} | ${e.description} | ${amt}`;
+  });
+
+  return [
+    `*${shopName}*`,
+    `Khata Statement: *${party.name}* (${party.accountNumber})`,
+    party.phone ? `Phone: ${party.phone}` : '',
+    '',
+    ...recentLines,
+    '',
+    `*Current Balance: ${balText}*`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export async function shareOrDownloadPdf(html: string, filename: string, whatsappPhone?: string, textSummary?: string): Promise<void> {
   if (Platform.OS === 'web') {
     // Download printable HTML/PDF view and optionally open WhatsApp with text

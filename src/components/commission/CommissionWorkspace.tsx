@@ -22,9 +22,11 @@ import type { CommissionChargeType, CommissionGrade, CommissionSettings } from '
 import type { ChargeCalcMode, ChargePayer } from '../../services/commissionMath';
 import { formatPaisa, ROUNDING_RULE_DOC, toPaisa } from '../../services/commissionMath';
 import {
+  buildKhataWhatsAppMessage,
   exportKhataToExcel,
   generateKhataStatementHTML,
   printA4Html,
+  printKhataThermalSlip,
   shareOrDownloadPdf,
 } from '../../services/commissionPrinting';
 import { Button } from '../Button';
@@ -50,7 +52,7 @@ const TAB_ITEMS: Array<{ id: CommissionTab; label: string; labelUr: string }> = 
 export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) {
   const { user } = useAuth();
   const theme = useTheme();
-  const params = useLocalSearchParams<{ tab?: string; action?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; action?: string; party?: string }>();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
 
@@ -298,6 +300,7 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
           businessId={businessId}
           settings={settings}
           createdBy={user?.name || user?.id || 'owner'}
+          initialPartyQuery={params.party}
           onOpenPaymentSlip={(paymentId) => {
             setSlipSaleId(null);
             setSlipPaymentId(paymentId);
@@ -312,6 +315,14 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               entries
             );
             return printA4Html(html);
+          }}
+          onPrintPartyThermal={(party, entries) => {
+            return printKhataThermalSlip(
+              { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+              settings,
+              party,
+              entries
+            );
           }}
           onExportPartyPdf={(party, entries) => {
             const html = generateKhataStatementHTML(
@@ -329,17 +340,16 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               party,
               entries
             );
-            const balText =
-              party.balancePaisa > 0
-                ? `${formatPaisa(party.balancePaisa)} To Receive (Lena)`
-                : party.balancePaisa < 0
-                  ? `${formatPaisa(Math.abs(party.balancePaisa))} To Pay (Dena)`
-                  : 'Rs 0 Settled';
+            const waText = buildKhataWhatsAppMessage(
+              user?.businessName || 'Commission Shop',
+              party,
+              entries
+            );
             return shareOrDownloadPdf(
               html,
               `Khata_${party.name.replace(/\s+/g, '_')}`,
               party.phone,
-              `${user?.businessName || 'Commission Shop'} - Khata Statement for ${party.name}: Current Balance ${balText}`
+              waText
             );
           }}
         />

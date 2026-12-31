@@ -2312,6 +2312,28 @@ export default function BillsScreen() {
                             </TouchableOpacity>
                           ) : null}
 
+                          {categoryId === 'commission_shop' && (
+                            <TouchableOpacity
+                              style={{
+                                paddingHorizontal: 10,
+                                paddingVertical: 7,
+                                borderRadius: 8,
+                                backgroundColor: theme.background,
+                                borderWidth: 1,
+                                borderColor: theme.primary,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                              onPress={() => {
+                                router.push(`/commission/khata?party=${encodeURIComponent(cust.phone || cust.name)}` as any);
+                              }}
+                            >
+                              <Ionicons name="book-outline" size={14} color={theme.primary} />
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.primary }}>Khata</Text>
+                            </TouchableOpacity>
+                          )}
+
                           <TouchableOpacity
                             style={{
                               paddingHorizontal: 10,
