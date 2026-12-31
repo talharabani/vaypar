@@ -163,14 +163,21 @@ export function KhataTab({
   useEffect(() => {
     if (initialPartyQuery && !didAutoOpenInitialRef.current && parties.length > 0 && !selectedParty) {
       const q = initialPartyQuery.trim().toLowerCase();
-      const exact = parties.find(
-        (p) => p.phone?.toLowerCase() === q || p.name.toLowerCase() === q
-      );
+      const qDigits = q.replace(/[^\d]/g, '').slice(-10);
+      const exact = parties.find((p) => {
+        const pDigits = (p.phone || '').replace(/[^\d]/g, '').slice(-10);
+        return (
+          p.phone?.toLowerCase() === q ||
+          p.name.toLowerCase() === q ||
+          (qDigits.length >= 9 && pDigits === qDigits)
+        );
+      });
       const target = exact || (parties.length === 1 ? parties[0] : null);
       if (target) {
         didAutoOpenInitialRef.current = true;
         selectedPartyIdRef.current = target.id;
         setSelectedParty(target);
+        setSearchQuery('');
       }
     }
   }, [initialPartyQuery, parties, selectedParty]);

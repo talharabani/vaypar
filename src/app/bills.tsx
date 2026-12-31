@@ -82,6 +82,26 @@ export default function BillsScreen() {
 
   // Tab State — cashiers default to create, managers/owners to history
   const [activeTab, setActiveTab] = useState<'history' | 'create' | 'customers' | 'installments'>(isCashier ? 'create' : 'history');
+  const [tabHistory, setTabHistory] = useState<Array<'history' | 'create' | 'customers' | 'installments'>>([]);
+  const switchTab = useCallback((next: 'history' | 'create' | 'customers' | 'installments') => {
+    setActiveTab((prev) => {
+      if (prev !== next) {
+        setTabHistory((h) => [...h.slice(-10), prev]);
+      }
+      return next;
+    });
+  }, []);
+  const goBackTab = useCallback(() => {
+    setTabHistory((h) => {
+      if (h.length === 0) return h;
+      const last = h[h.length - 1];
+      setActiveTab(last);
+      return h.slice(0, -1);
+    });
+  }, []);
+  const [commissionParties, setCommissionParties] = useState<commissionDb.CommissionParty[]>([]);
+  const [statementCustomer, setStatementCustomer] = useState<{ name: string; phone: string } | null>(null);
+  const [statementEntries, setStatementEntries] = useState<commissionDb.CommissionLedgerEntry[]>([]);
   const [billingPaymentType, setBillingPaymentType] = useState<'cash' | 'credit'>('cash');
   const [creditPaidNow, setCreditPaidNow] = useState('0');
   const [commissionLots, setCommissionLots] = useState<commissionDb.CommissionLot[]>([]);
@@ -227,12 +247,17 @@ export default function BillsScreen() {
       lastVisit?: string;
     }>();
 
+    const normKey = (ph: string, nm: string) => {
+      const digits = ph.replace(/[^\d]/g, '').slice(-10);
+      return digits.length >= 9 ? digits : nm.toLowerCase();
+    };
+
     // 1. Database customers
     (customers || []).forEach(c => {
       const cleanPhone = (c.phone || '').trim();
       const cleanName = (c.name || '').trim();
       if (!cleanPhone && !cleanName) return;
-      const key = cleanPhone || cleanName.toLowerCase();
+      const key = normKey(cleanPhone, cleanName);
       map.set(key, {
         name: cleanName || 'Valued Customer',
         phone: cleanPhone,
@@ -241,6 +266,25 @@ export default function BillsScreen() {
         lastVisit: c.lastUpdated,
       });
     });
+
+    // 1b. Commission Shop parties (buyers / customers / both)
+    if (categoryId === 'commission_shop') {
+      (commissionParties || []).forEach(p => {
+        const cleanPhone = (p.phone || '').trim();
+        const cleanName = (p.name || '').trim();
+        if (!cleanPhone && !cleanName) return;
+        const key = normKey(cleanPhone, cleanName);
+        if (!map.has(key)) {
+          map.set(key, {
+            name: cleanName || 'Customer',
+            phone: cleanPhone,
+            totalVisits: 0,
+            totalSpend: 0,
+            lastVisit: p.lastUpdated,
+          });
+        }
+      });
+    }
 
     // 2. Invoices (counts repeat visits & total spend)
     (invoices || []).forEach(inv => {
@@ -330,7 +374,7 @@ export default function BillsScreen() {
     });
 
     return Array.from(map.values()).filter(c => c.phone || (c.name && c.name.toLowerCase() !== 'walk-in'));
-  }, [customers, invoices, installmentAccounts, returnsExchanges]);
+  }, [customers, invoices, installmentAccounts, returnsExchanges, commissionParties, categoryId]);
 
   // Frequent customers (top customers sorted by visits)
   const frequentCustomers = useMemo(() => {
@@ -427,11 +471,15 @@ export default function BillsScreen() {
       try {
         const accs = await sqlite.getCreditAccounts(user.businessId);
         setCreditAccounts(accs);
+        if (categoryId === 'commission_shop') {
+          const pts = await commissionDb.getParties(user.businessId);
+          setCommissionParties(pts);
+        }
       } catch (e) {
         console.warn('Failed to load credit accounts in bills:', e);
       }
     }
-  }, [user?.businessId]);
+  }, [user?.businessId, categoryId]);
 
   useEffect(() => {
     loadCreditAccounts();
@@ -1424,11 +1472,20 @@ export default function BillsScreen() {
     <ScreenWrapper title="POS / Billing">
       {/* Top Tab Selector — tabs are role-gated */}
       <View style={[styles.tabBar, { backgroundColor: theme.backgroundElement }]}>
+        {tabHistory.length > 0 && (
+          <TouchableOpacity
+            style={{ justifyContent: 'center', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            onPress={goBackTab}
+          >
+            <Ionicons name="arrow-back" size={16} color={theme.primary} />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: theme.primary }}>Back</Text>
+          </TouchableOpacity>
+        )}
         {/* History: hidden for cashiers */}
         {hasReportsAccess && (
           <TouchableOpacity 
             style={[styles.tab, activeTab === 'history' && { borderBottomColor: theme.primary }]}
-            onPress={() => setActiveTab('history')}
+            onPress={() => switchTab('history')}
           >
             <Text style={[styles.tabText, { color: activeTab === 'history' ? theme.primary : theme.textSecondary }]}>
               Invoice History
@@ -1438,7 +1495,7 @@ export default function BillsScreen() {
         
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'create' && { borderBottomColor: theme.primary }]}
-          onPress={() => setActiveTab('create')}
+          onPress={() => switchTab('create')}
         >
           <Text style={[styles.tabText, { color: activeTab === 'create' ? theme.primary : theme.textSecondary }]}>
             {isCashier ? 'POS Billing' : 'Create Bill'}
@@ -1448,7 +1505,7 @@ export default function BillsScreen() {
         {/* Customer Directory: Full Screen Tab */}
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'customers' && { borderBottomColor: theme.primary }]}
-          onPress={() => setActiveTab('customers')}
+          onPress={() => switchTab('customers')}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={[styles.tabText, { color: activeTab === 'customers' ? theme.primary : theme.textSecondary }]}>
@@ -2674,9 +2731,20 @@ export default function BillsScreen() {
                               alignItems: 'center',
                               gap: 4,
                             }}
-                            onPress={() => {
-                              setHistorySearch(cust.phone || cust.name);
-                              setActiveTab('history');
+                            onPress={async () => {
+                              setStatementCustomer({ name: cust.name, phone: cust.phone });
+                              setStatementEntries([]);
+                              if (categoryId === 'commission_shop' && user?.businessId) {
+                                const cDigits = (cust.phone || '').replace(/[^\d]/g, '').slice(-10);
+                                const matched = commissionParties.find((p) => {
+                                  const pDigits = (p.phone || '').replace(/[^\d]/g, '').slice(-10);
+                                  return (cDigits.length >= 9 && pDigits === cDigits) || p.name.trim().toLowerCase() === cust.name.trim().toLowerCase();
+                                });
+                                if (matched) {
+                                  const led = await commissionDb.getLedgerEntries(user.businessId, { partyId: matched.id });
+                                  setStatementEntries(led);
+                                }
+                              }
                             }}
                           >
                             <Ionicons name="receipt-outline" size={14} color={theme.textSecondary} />
@@ -4243,6 +4311,118 @@ export default function BillsScreen() {
           setSelectedReturnRecord(null);
         }}
       />
+
+      {/* Customer Bank-Statement Style History Modal */}
+      <Modal
+        visible={!!statementCustomer}
+        transparent={false}
+        animationType="slide"
+        onRequestClose={() => setStatementCustomer(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: theme.background, padding: 20 }}>
+          {statementCustomer && (() => {
+            const cDigits = (statementCustomer.phone || '').replace(/[^\d]/g, '').slice(-10);
+            const custInvoices = (invoices || []).filter((inv) => {
+              const iDigits = (inv.customerPhone || '').replace(/[^\d]/g, '').slice(-10);
+              return (
+                (cDigits.length >= 9 && iDigits === cDigits) ||
+                (inv.customerName || '').trim().toLowerCase() === statementCustomer.name.trim().toLowerCase()
+              );
+            });
+            const totalBilled = custInvoices.reduce((s, i) => s + (i.total || 0), 0);
+            const totalPaid = custInvoices.reduce((s, i) => s + ((i as any).amountPaid !== undefined ? (i as any).amountPaid : i.total || 0), 0);
+            const latestBal = statementEntries.length > 0 ? statementEntries[statementEntries.length - 1].runningBalancePaisa : null;
+
+            return (
+              <Card style={{ flex: 1, maxWidth: 920, width: '100%', alignSelf: 'center', backgroundColor: theme.backgroundElement, padding: 20 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 12, marginBottom: 14 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <TouchableOpacity
+                      onPress={() => setStatementCustomer(null)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }}
+                    >
+                      <Ionicons name="arrow-back" size={16} color={theme.text} />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>Back</Text>
+                    </TouchableOpacity>
+                    <View>
+                      <Text style={{ fontSize: 18, fontWeight: '800', color: theme.text }}>{statementCustomer.name} — Statement</Text>
+                      <Text style={{ fontSize: 12, color: theme.textSecondary }}>{statementCustomer.phone || 'No phone'}</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity onPress={() => setStatementCustomer(null)} style={{ padding: 6 }}>
+                    <Ionicons name="close" size={22} color={theme.text} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                  <View style={{ flex: 1, minWidth: 140, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 12 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL INVOICES</Text>
+                    <Text style={{ fontSize: 17, fontWeight: '800', color: theme.text, marginTop: 4 }}>{custInvoices.length}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 140, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 12 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL BILLED</Text>
+                    <Text style={{ fontSize: 17, fontWeight: '800', color: theme.primary, marginTop: 4 }}>PKR {totalBilled.toLocaleString('en-PK')}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 140, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 12 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>BALANCE</Text>
+                    <Text style={{ fontSize: 17, fontWeight: '800', color: latestBal && latestBal > 0 ? theme.success : latestBal && latestBal < 0 ? theme.danger : theme.text, marginTop: 4 }}>
+                      {latestBal !== null
+                        ? `PKR ${Math.round(Math.abs(latestBal) / 100).toLocaleString('en-PK')} ${latestBal > 0 ? 'Lena' : latestBal < 0 ? 'Dena' : ''}`
+                        : `PKR ${Math.max(0, totalBilled - totalPaid).toLocaleString('en-PK')}`}
+                    </Text>
+                  </View>
+                </View>
+
+                <ScrollView style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 10, backgroundColor: theme.background, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                    <Text style={{ flex: 1.1, fontSize: 11, fontWeight: '800', color: theme.textSecondary }}>DATE</Text>
+                    <Text style={{ flex: 1.2, fontSize: 11, fontWeight: '800', color: theme.textSecondary }}>ORDER / SLIP #</Text>
+                    <Text style={{ flex: 2, fontSize: 11, fontWeight: '800', color: theme.textSecondary }}>PARTICULARS</Text>
+                    <Text style={{ flex: 1, fontSize: 11, fontWeight: '800', color: theme.textSecondary, textAlign: 'right' }}>BILL</Text>
+                    <Text style={{ flex: 1, fontSize: 11, fontWeight: '800', color: theme.textSecondary, textAlign: 'right' }}>PAID</Text>
+                  </View>
+                  {statementEntries.length > 0 ? (
+                    statementEntries.slice().reverse().map((e) => (
+                      <View key={e.id} style={{ flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: theme.border, alignItems: 'center' }}>
+                        <Text style={{ flex: 1.1, fontSize: 12, color: theme.text }}>{e.entryDate}</Text>
+                        <Text style={{ flex: 1.2, fontSize: 12, fontWeight: '700', color: theme.accent }}>{e.entryNumber}</Text>
+                        <Text style={{ flex: 2, fontSize: 12, fontWeight: '700', color: theme.text }} numberOfLines={2}>{e.description}</Text>
+                        <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: e.debitPaisa > 0 ? theme.danger : theme.textMuted, textAlign: 'right' }}>
+                          {e.debitPaisa > 0 ? `Rs ${Math.round(e.debitPaisa / 100).toLocaleString('en-PK')}` : '-'}
+                        </Text>
+                        <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: e.creditPaisa > 0 ? theme.success : theme.textMuted, textAlign: 'right' }}>
+                          {e.creditPaisa > 0 ? `Rs ${Math.round(e.creditPaisa / 100).toLocaleString('en-PK')}` : '-'}
+                        </Text>
+                      </View>
+                    ))
+                  ) : custInvoices.length > 0 ? (
+                    custInvoices.map((inv) => {
+                      const paid = (inv as any).amountPaid !== undefined ? (inv as any).amountPaid : inv.total;
+                      return (
+                        <View key={inv.id} style={{ flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: theme.border, alignItems: 'center' }}>
+                          <Text style={{ flex: 1.1, fontSize: 12, color: theme.text }}>{inv.createdAt.split('T')[0]}</Text>
+                          <Text style={{ flex: 1.2, fontSize: 12, fontWeight: '700', color: theme.accent }}>{sqlite.formatOrderNumber(inv.id, inv.createdAt)}</Text>
+                          <Text style={{ flex: 2, fontSize: 12, fontWeight: '700', color: theme.text }}>
+                            {inv.paymentMethod === 'credit' ? 'Credit Bill' : 'Cash Bill'}
+                          </Text>
+                          <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: theme.text, textAlign: 'right' }}>
+                            Rs {inv.total.toLocaleString('en-PK')}
+                          </Text>
+                          <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: theme.success, textAlign: 'right' }}>
+                            Rs {paid.toLocaleString('en-PK')}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  ) : (
+                    <Text style={{ padding: 20, textAlign: 'center', color: theme.textSecondary }}>No transactions found.</Text>
+                  )}
+                </ScrollView>
+              </Card>
+            );
+          })()}
+        </View>
+      </Modal>
     </ScreenWrapper>
   );
 }

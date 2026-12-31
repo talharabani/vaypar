@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle, useWindowDimensions } from 'react-native';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +27,7 @@ interface ScreenWrapperProps {
 export default function ScreenWrapper({ children, style, title, headerRight, hideHeader, hideAddProduct }: ScreenWrapperProps) {
   const theme = useTheme();
   const router = useRouter();
+  const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const { user } = useAuth();
@@ -66,6 +67,33 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
             borderBottomColor: theme.border,
             gap: 14,
           } as any}>
+
+            {pathname !== '/' && (
+              <TouchableOpacity
+                onPress={() => {
+                  if (router.canGoBack()) {
+                    router.back();
+                  } else {
+                    router.replace('/');
+                  }
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 10,
+                  backgroundColor: theme.backgroundSelected,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                }}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="arrow-back" size={16} color={theme.text} />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>Back</Text>
+              </TouchableOpacity>
+            )}
 
             {title ? (
               <View style={{ flex: 1 }}>
