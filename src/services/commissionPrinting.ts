@@ -520,36 +520,98 @@ export function generatePaymentSlipHTML(
   settings: CommissionSettings,
   payment: CommissionPayment
 ): string {
-  const isRtl = settings.language === 'ur';
   const dirLabel =
     payment.direction === 'received'
-      ? isRtl ? 'وصولی' : 'Payment Received'
+      ? 'نقد وصولی (Received)'
       : payment.direction === 'advance_peshgi'
-        ? isRtl ? 'پیشگی' : 'Advance (Peshgi)'
-        : isRtl ? 'ادائیگی' : 'Payment Paid';
+        ? 'پیشگی / ایڈوانس (Peshgi)'
+        : 'نقد ادائیگی (Paid)';
+  const bizTitle = escapeHtml(shop.businessName || 'کمیشن شاپ');
+  const ownerTitle = escapeHtml(romanToUrduForSlip(shop.ownerName || shop.businessName || 'مالک'));
+  const addr = escapeHtml(shop.address || settings.slipHeader || 'غلہ منڈی');
+  const phone = escapeHtml(shop.phone || '');
+  const partyUrdu = escapeHtml(romanToUrduForSlip(payment.partyName));
+  const methodUrdu =
+    payment.paymentMethod === 'cash'
+      ? 'نقد (Cash)'
+      : payment.paymentMethod === 'bank'
+        ? 'بینک (Bank)'
+        : payment.paymentMethod === 'cheque'
+          ? 'چیک (Cheque)'
+          : 'ایزی پیسہ / جاز کیش';
 
-  const body = `
-    <div class="header">
-      <div>
-        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
-        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+  return `<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(dirLabel)} - ${escapeHtml(payment.slipNumber)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, sans-serif; margin: 0; padding: 18px; background: #F3F4F6; color: #111827; direction: rtl; }
+    .pad { max-width: 720px; margin: 0 auto; background: #FFFFFF; border: 2px solid #166534; border-radius: 10px; overflow: hidden; position: relative; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+    .top-banner { padding: 18px 22px 14px 22px; border-bottom: 3px solid #15803D; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%); }
+    .corner-art { display: flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #84CC16, #15803D); padding: 10px 14px; border-radius: 14px; }
+    .emblem { width: 38px; height: 38px; border-radius: 50%; background: #FFFFFF; border: 2px solid #FEF08A; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .biz-block { flex: 1; text-align: right; }
+    .biz-name { font-size: 24px; font-weight: 800; color: #B91C1C; margin: 0; }
+    .biz-sub { font-size: 13px; font-weight: 700; color: #166534; margin-top: 2px; }
+    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-top: 6px; color: #1F2937; }
+    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 4px 12px; border-radius: 20px; font-size: 11.5px; font-weight: 700; display: inline-block; }
+    .meta-bar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 18px; padding: 12px 22px; background: #F9FAFB; border-bottom: 1.5px solid #D1D5DB; font-size: 13.5px; }
+    .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
+    .meta-label { font-weight: 700; color: #374151; }
+    .meta-val { font-weight: 800; color: #111827; }
+    .content { padding: 16px 22px 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { background: #1F2937; color: #FFFFFF; padding: 8px 12px; text-align: right; }
+    th.val-col { text-align: left; }
+    td { border-bottom: 1px solid #D1D5DB; padding: 8px 12px; }
+    td.val-col { text-align: left; font-weight: 700; direction: ltr; }
+    .total-strip { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; background: #ECFDF5; border: 2px solid #166534; border-radius: 8px; overflow: hidden; }
+    .total-badge { background: #166534; color: #FFFFFF; padding: 10px 20px; font-size: 15px; font-weight: 800; }
+    .total-val { padding: 10px 20px; font-size: 19px; font-weight: 900; color: #14532D; direction: ltr; }
+    .footer-note { margin-top: 12px; font-size: 11.5px; color: #6B7280; text-align: center; border-top: 1px dashed #D1D5DB; padding-top: 8px; }
+    @media print { body { background: #FFFFFF; padding: 0; } .pad { border: 1.5px solid #166534; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="pad">
+    <div class="top-banner">
+      <div class="biz-block">
+        <h1 class="biz-name">${bizTitle}</h1>
+        <div class="biz-sub">${escapeHtml(dirLabel)} · کمیشن شاپ / آڑھت</div>
+        <div class="prop-row">
+          <span><strong>پروپرائٹر:</strong> ${ownerTitle}</span>
+          ${phone ? `<span><strong>فون:</strong> <span dir="ltr">${phone}</span></span>` : ''}
+        </div>
+        <div class="address-pill">${addr}</div>
       </div>
-      <div>
-        <span class="badge">${isRtl ? 'ادائیگی پرچی' : 'PAYMENT SLIP'}</span>
-        <div style="font-weight:800;margin-top:6px;">#${escapeHtml(payment.slipNumber)}</div>
-        <div class="muted">${escapeHtml(payment.paymentDate)}</div>
+      <div class="corner-art"><div class="emblem">🌾</div><div class="emblem">⚖️</div></div>
+    </div>
+    <div class="meta-bar">
+      <div class="meta-item"><span class="meta-label">سلپ نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(payment.slipNumber)}</span></div>
+      <div class="meta-item"><span class="meta-label">تاریخ:</span><span class="meta-val" dir="ltr">${escapeHtml(payment.paymentDate)}</span></div>
+      <div class="meta-item"><span class="meta-label">نام پارٹی:</span><span class="meta-val">${partyUrdu}</span></div>
+      <div class="meta-item"><span class="meta-label">طریقہ ادائیگی:</span><span class="meta-val">${escapeHtml(methodUrdu)}</span></div>
+    </div>
+    <div class="content">
+      <table>
+        <thead><tr><th>تفصیل</th><th class="val-col">رقم / معلومات</th></tr></thead>
+        <tbody>
+          <tr><td>قسم ادائیگی</td><td class="val-col">${escapeHtml(dirLabel)}</td></tr>
+          ${payment.notes ? `<tr><td>نوٹ / تفصیل</td><td class="val-col">${escapeHtml(payment.notes)}</td></tr>` : ''}
+        </tbody>
+      </table>
+      <div class="total-strip">
+        <div class="total-badge">${escapeHtml(dirLabel)}</div>
+        <div class="total-val">${formatPaisa(payment.amountPaisa)}</div>
       </div>
+      ${settings.slipFooter ? `<div class="footer-note">${escapeHtml(settings.slipFooter)}</div>` : ''}
     </div>
-    <div class="meta">
-      <div><strong>${isRtl ? 'پارٹی:' : 'Party:'}</strong> ${escapeHtml(payment.partyName)}</div>
-      <div><strong>${isRtl ? 'طریقہ:' : 'Method:'}</strong> ${escapeHtml(payment.paymentMethod.toUpperCase())}</div>
-    </div>
-    <div class="totals">
-      <div class="totals-row"><span>${escapeHtml(dirLabel)}</span><span>${formatPaisa(payment.amountPaisa)}</span></div>
-      ${payment.notes ? `<div class="totals-row"><span>${isRtl ? 'تفصیل' : 'Notes'}</span><span>${escapeHtml(payment.notes)}</span></div>` : ''}
-    </div>
-  `;
-  return wrapHtmlDocument(`Payment ${payment.slipNumber}`, body, isRtl);
+  </div>
+</body>
+</html>`;
 }
 
 export function generateKhataStatementHTML(
@@ -557,78 +619,245 @@ export function generateKhataStatementHTML(
   settings: CommissionSettings,
   party: CommissionParty,
   entries: CommissionLedgerEntry[],
-  forceUrdu = false
+  _forceUrdu = true
 ): string {
-  const isRtl = forceUrdu || settings.language === 'ur';
-  const balLabel =
-    party.balancePaisa > 0
-      ? `${formatPaisa(party.balancePaisa)} (${isRtl ? 'لینا / پیشگی' : 'To Receive / Lena'})`
-      : party.balancePaisa < 0
-        ? `${formatPaisa(Math.abs(party.balancePaisa))} (${isRtl ? 'دینا' : 'To Pay / Dena'})`
-        : isRtl ? '0 روپے (صاف)' : 'Rs 0 (Settled)';
+  const bizTitle = escapeHtml(shop.businessName || 'کمیشن شاپ');
+  const ownerTitle = escapeHtml(romanToUrduForSlip(shop.ownerName || shop.businessName || 'مالک'));
+  const addr = escapeHtml(shop.address || settings.slipHeader || 'غلہ منڈی');
+  const phone = escapeHtml(shop.phone || '');
+  const partyUrdu = escapeHtml(romanToUrduForSlip(party.name));
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const e of entries) {
+    totalDebit += e.debitPaisa || 0;
+    totalCredit += e.creditPaisa || 0;
+  }
+
+  const isLena = party.balancePaisa > 0;
+  const isDena = party.balancePaisa < 0;
+  const balLabel = isLena
+    ? `${formatPaisa(party.balancePaisa)} (لینا / پیشگی)`
+    : isDena
+      ? `${formatPaisa(Math.abs(party.balancePaisa))} (دینا)`
+      : '0 روپے (کھاتہ صاف)';
 
   const rows = entries
     .map((e) => {
       const rBal =
         e.runningBalancePaisa > 0
-          ? `${formatPaisa(e.runningBalancePaisa)} ${isRtl ? 'لینا' : 'Lena'}`
+          ? `${formatPaisa(e.runningBalancePaisa)} لینا`
           : e.runningBalancePaisa < 0
-            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} ${isRtl ? 'دینا' : 'Dena'}`
-            : 'Rs 0';
+            ? `${formatPaisa(Math.abs(e.runningBalancePaisa))} دینا`
+            : '0';
+      const itemInfo = e.productName
+        ? `${romanToUrduForSlip(e.productName)} (${e.gradeName})${e.weightGrams > 0 ? ' · ' + formatWeight(e.weightGrams, e.maundKgSnapshot || settings.maundKg, 'ur') : ''}`
+        : '-';
       return `
         <tr>
-          <td>${escapeHtml(e.entryDate)}</td>
-          <td>${escapeHtml(e.entryNumber)}</td>
+          <td dir="ltr">${escapeHtml(e.entryDate)}</td>
+          <td dir="ltr">${escapeHtml(e.entryNumber)}</td>
           <td>${escapeHtml(e.description)}</td>
-          <td>${escapeHtml(e.productName ? `${isRtl ? romanToUrduForSlip(e.productName) : e.productName} (${e.gradeName})` : '-')}</td>
-          <td>${e.weightGrams > 0 ? escapeHtml(formatWeight(e.weightGrams, e.maundKgSnapshot, isRtl ? 'ur' : settings.language)) : '-'}</td>
-          <td class="num">${e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}</td>
-          <td class="num">${e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}</td>
-          <td class="num"><strong>${rBal}</strong></td>
+          <td>${escapeHtml(itemInfo)}</td>
+          <td class="num" style="color:#B91C1C;">${e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}</td>
+          <td class="num" style="color:#15803D;">${e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}</td>
+          <td class="num"><strong>${escapeHtml(rBal)}</strong></td>
         </tr>`;
     })
     .join('');
 
-  const partyDisplay = isRtl ? romanToUrduForSlip(party.name) : party.name;
-  const body = `
-    <div class="header">
-      <div>
-        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
-        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
-        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
+  return `<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>کھاتہ پرچی - ${escapeHtml(party.name)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body {
+      font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, sans-serif;
+      margin: 0;
+      padding: 18px;
+      background: #F3F4F6;
+      color: #111827;
+      direction: rtl;
+    }
+    .pad {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border: 2px solid #166534;
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+    }
+    .watermark {
+      position: absolute;
+      top: 56%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 90px;
+      opacity: 0.04;
+      pointer-events: none;
+    }
+    .top-banner {
+      padding: 18px 22px 14px 22px;
+      border-bottom: 3px solid #15803D;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%);
+    }
+    .corner-art {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #84CC16, #15803D);
+      padding: 10px 14px;
+      border-radius: 14px;
+      box-shadow: 0 3px 10px rgba(21,128,61,0.22);
+    }
+    .emblem {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2px solid #FEF08A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+    }
+    .biz-block { flex: 1; text-align: right; }
+    .biz-name { font-size: 26px; font-weight: 800; color: #B91C1C; line-height: 1.4; margin: 0; }
+    .biz-sub { font-size: 13px; font-weight: 700; color: #166534; margin-top: 2px; }
+    .prop-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; margin-top: 6px; color: #1F2937; }
+    .address-pill { margin-top: 8px; background: #14532D; color: #FFFFFF; padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block; }
+    .meta-bar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 18px;
+      padding: 12px 22px;
+      background: #F9FAFB;
+      border-bottom: 1.5px solid #D1D5DB;
+      font-size: 13.5px;
+    }
+    .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
+    .meta-label { font-weight: 700; color: #374151; }
+    .meta-val { font-weight: 800; color: #111827; }
+    .content { padding: 14px 22px 20px 22px; position: relative; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { background: #1F2937; color: #FFFFFF; padding: 8px 10px; text-align: right; font-weight: 700; }
+    th.num { text-align: left; }
+    td { border-bottom: 1px solid #D1D5DB; padding: 7px 10px; color: #111827; }
+    td.num { text-align: left; font-weight: 700; direction: ltr; font-family: 'Inter', Tahoma, sans-serif; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .sum-box {
+      background: #F9FAFB;
+      border: 1px solid #D1D5DB;
+      border-radius: 8px;
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .total-strip {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: ${isLena ? '#ECFDF5' : '#FEF2F2'};
+      border: 2px solid ${isLena ? '#166534' : '#DC2626'};
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .total-badge {
+      background: ${isLena ? '#166534' : '#DC2626'};
+      color: #FFFFFF;
+      padding: 10px 20px;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .total-val {
+      padding: 10px 20px;
+      font-size: 18px;
+      font-weight: 900;
+      color: ${isLena ? '#14532D' : '#991B1B'};
+      direction: ltr;
+      font-family: 'Inter', Tahoma, sans-serif;
+    }
+    .footer-note { margin-top: 12px; font-size: 11.5px; color: #6B7280; text-align: center; border-top: 1px dashed #D1D5DB; padding-top: 8px; }
+    @media print { body { background: #FFFFFF; padding: 0; } .pad { border: 1.5px solid #166534; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="pad">
+    <div class="watermark">🌾</div>
+    <div class="top-banner">
+      <div class="biz-block">
+        <h1 class="biz-name">${bizTitle}</h1>
+        <div class="biz-sub">کھاتہ پرچی / اسٹیٹمنٹ · کمیشن شاپ / آڑھت</div>
+        <div class="prop-row">
+          <span><strong>پروپرائٹر:</strong> ${ownerTitle}</span>
+          ${phone ? `<span><strong>فون:</strong> <span dir="ltr">${phone}</span></span>` : ''}
+        </div>
+        <div class="address-pill">${addr}</div>
       </div>
-      <div>
-        <span class="badge">${isRtl ? 'کھاتہ اسٹیٹمنٹ' : 'KHATA STATEMENT'}</span>
-        <div style="font-weight:800;margin-top:6px;">${escapeHtml(partyDisplay)} (${escapeHtml(party.accountNumber)})</div>
-        <div class="muted">${escapeHtml(party.phone)} ${party.village ? `· ${escapeHtml(party.village)}` : ''}</div>
+      <div class="corner-art">
+        <div class="emblem">🌾</div>
+        <div class="emblem">🌽</div>
+        <div class="emblem">⚖️</div>
       </div>
     </div>
 
-    <table>
-      <thead>
-        <tr>
-          <th>${isRtl ? 'تاریخ' : 'Date'}</th>
-          <th>${isRtl ? 'نمبر' : 'Entry #'}</th>
-          <th>${isRtl ? 'تفصیل' : 'Description'}</th>
-          <th>${isRtl ? 'جنس' : 'Item'}</th>
-          <th>${isRtl ? 'وزن' : 'Weight'}</th>
-          <th class="num">${isRtl ? 'نام (دیے)' : 'Debit (Naam)'}</th>
-          <th class="num">${isRtl ? 'جمع (وصول)' : 'Credit (Jama)'}</th>
-          <th class="num">${isRtl ? 'بقایا' : 'Balance'}</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>
-
-    <div class="totals">
-      <div class="totals-row grand">
-        <span>${isRtl ? 'موجودہ بیلنس' : 'Current Balance'}</span>
-        <span>${balLabel}</span>
-      </div>
+    <div class="meta-bar">
+      <div class="meta-item"><span class="meta-label">نام پارٹی:</span><span class="meta-val">${partyUrdu}</span></div>
+      <div class="meta-item"><span class="meta-label">اکاؤنٹ نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(party.accountNumber)}</span></div>
+      <div class="meta-item"><span class="meta-label">فون نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(party.phone || '-')}</span></div>
+      <div class="meta-item"><span class="meta-label">تاریخ پرنٹ:</span><span class="meta-val" dir="ltr">${todayStr}</span></div>
     </div>
-  `;
 
-  return wrapHtmlDocument(`Khata - ${party.name}`, body, isRtl);
+    <div class="content">
+      <table>
+        <thead>
+          <tr>
+            <th>تاریخ</th>
+            <th>نمبر</th>
+            <th>تفصیل</th>
+            <th>جنس / وزن</th>
+            <th class="num">نام (دیے)</th>
+            <th class="num">جمع (وصول)</th>
+            <th class="num">بقایا</th>
+          </tr>
+        </thead>
+        <tbody>${rows || `<tr><td colspan="7" style="text-align:center;">کوئی اندراج نہیں</td></tr>`}</tbody>
+      </table>
+
+      <div class="summary-grid">
+        <div class="sum-box"><span>کل نام (دیے گئے پیسے):</span><span dir="ltr" style="color:#B91C1C;">${formatPaisa(totalDebit)}</span></div>
+        <div class="sum-box"><span>کل جمع (مال / وصولی):</span><span dir="ltr" style="color:#15803D;">${formatPaisa(totalCredit)}</span></div>
+      </div>
+
+      <div class="total-strip">
+        <div class="total-badge">موجودہ صافی بیلنس</div>
+        <div class="total-val">${escapeHtml(balLabel)}</div>
+      </div>
+
+      ${settings.slipFooter ? `<div class="footer-note">${escapeHtml(settings.slipFooter)}</div>` : ''}
+    </div>
+  </div>
+</body>
+</html>`;
 }
 
 export function generateAarhatThermalSlipText(
