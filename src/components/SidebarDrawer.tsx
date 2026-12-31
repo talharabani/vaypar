@@ -126,12 +126,12 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
       case 'commission_shop':
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
-          { label: 'Create Bill (بل بنائیں)', icon: 'receipt-outline', route: '/bills' },
-          { label: 'Buy Stock (مال خریدیں)', icon: 'cube-outline', route: '/commission/lots' },
-          { label: 'Products (اشیاء)', icon: 'layers-outline', route: '/products' },
-          { label: 'Khata (کھاتہ / پیشگی)', icon: 'book-outline', route: '/commission/khata' },
-          { label: 'Payables (دینا)', icon: 'cash-outline', route: '/commission/payables' },
-          { label: 'Reports (رپورٹس)', icon: 'bar-chart-outline', route: '/commission/reports' },
+          { label: 'Create Bill', icon: 'receipt-outline', route: '/bills' },
+          { label: 'Buy Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
+          { label: 'Products', icon: 'layers-outline', route: '/products' },
+          { label: 'Khata / Peshgi', icon: 'book-outline', route: '/commission/khata' },
+          { label: 'Payables (Dena)', icon: 'cash-outline', route: '/commission/payables' },
+          { label: 'Reports', icon: 'bar-chart-outline', route: '/commission/reports' },
           { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
           { label: 'Staff Roster', icon: 'people-outline', route: '/staff' },
           { label: 'Settings', icon: 'settings-outline', route: '/settings' },

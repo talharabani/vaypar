@@ -455,15 +455,10 @@ export function LotsAndProductsTab({
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>
-            Stock & Maal (خریداری و اسٹاک)
-          </Text>
-          <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
-            زمیندار یا آڑھتی سے خریدا گیا مال یہاں درج کریں — یہ خودکار پروڈکٹس اور کھاتے میں شامل ہو جاتا ہے۔
-          </Text>
-        </View>
-        <Button title="+ نیا مال خریدیں (Buy Stock)" size="small" onPress={openBuyStockModal} />
+        <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>
+          Commodity Stock (Jins Maal)
+        </Text>
+        <Button title="+ Buy / Add Stock" size="small" onPress={openBuyStockModal} />
       </View>
 
       {loading ? (
@@ -699,12 +694,12 @@ export function LotsAndProductsTab({
                 <View style={isDesktop ? { flex: 1 } : undefined}>
                   <Input label="Date (Tareekh)" value={lotDate} onChangeText={setLotDate} />
 
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>Purchasing From (کس سے خرید رہے ہیں)</Text>
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Purchasing From</Text>
                   <View style={styles.pillRow}>
                     {([
                       ['farmer', 'Zamindar / Farmer'],
-                      ['aarhti', 'Aarhtiya (آڑھتی)'],
-                      ['other', 'Others (کوئی اور)'],
+                      ['aarhti', 'Aarhtiya'],
+                      ['other', 'Others'],
                     ] as const).map(([st, lbl]) => (
                       <TouchableOpacity
                         key={st}
@@ -810,8 +805,8 @@ export function LotsAndProductsTab({
                       >
                         <Text style={{ fontSize: 12, fontWeight: '800', color: isAdvance ? '#065F46' : '#991B1B' }}>
                           {isAdvance
-                            ? `Peshgi / Advance (پیشگی): ${formatPaisa(matchedSupplier.balancePaisa)} Lena — Auto-deducted from this grain purchase!`
-                            : `Previous Payable (بقایا دینا): ${formatPaisa(Math.abs(matchedSupplier.balancePaisa))} Dena in Khata`}
+                            ? `Peshgi / Advance: ${formatPaisa(matchedSupplier.balancePaisa)} Lena — Auto-deducted from this grain purchase!`
+                            : `Previous Payable: ${formatPaisa(Math.abs(matchedSupplier.balancePaisa))} Dena in Khata`}
                         </Text>
                       </View>
                     );
@@ -938,7 +933,7 @@ export function LotsAndProductsTab({
                   </View>
 
                   <Input
-                    label="Payment Due Date (ادائیگی کی تاریخ)"
+                    label="Payment Due Date"
                     value={paymentDueDate}
                     onChangeText={setPaymentDueDate}
                     placeholder="YYYY-MM-DD (e.g. 2027-01-10)"
@@ -962,7 +957,7 @@ export function LotsAndProductsTab({
                           <Text style={{ fontSize: 11, color: theme.textSecondary }}>Total: {formatPaisa(calc.raqamPaisa)}</Text>
                           {peshgiPaisa > 0 && (
                             <Text style={{ fontSize: 11, fontWeight: '700', color: '#059669' }}>
-                              Less Peshgi (پیشگی منہا): -{formatPaisa(peshgiPaisa)}
+                              Less Peshgi: -{formatPaisa(peshgiPaisa)}
                             </Text>
                           )}
                           <Text style={{ fontSize: 11, color: theme.success }}>Paid Now: {formatPaisa(paidNowPaisa)}</Text>

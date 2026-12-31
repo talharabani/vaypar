@@ -1141,10 +1141,10 @@ export default function DashboardScreen() {
       ];
     } else if (categoryId === 'commission_shop') {
       actions = [
-        { label: '1. مال خریدیں (Stock)', icon: 'cube', route: '/commission/lots', color: theme.secondary },
-        { label: '2. بل بنائیں (POS)', icon: 'cart', route: '/bills', color: theme.primary },
-        { label: '3. کھاتہ / پیشگی', icon: 'book', route: '/commission/khata', color: theme.success },
-        { label: '4. دینا (Payables)', icon: 'cash', route: '/commission/payables', color: theme.danger },
+        { label: 'Buy Stock', icon: 'cube', route: '/commission/lots', color: theme.secondary },
+        { label: 'Create Bill', icon: 'cart', route: '/bills', color: theme.primary },
+        { label: 'Khata / Peshgi', icon: 'book', route: '/commission/khata', color: theme.success },
+        { label: 'Payables (Dena)', icon: 'cash', route: '/commission/payables', color: theme.danger },
       ];
     } else {
       // General / Retail
@@ -1561,10 +1561,10 @@ export default function DashboardScreen() {
             <View style={{ marginBottom: 14 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {[
-                  { step: '1', title: 'مال خریدیں (Buy Stock)', sub: 'زمیندار سے گندم/اناج درج کریں', route: '/commission/lots', color: '#0F766E', icon: 'cube-outline' as const },
-                  { step: '2', title: 'بل / پرچی بنائیں (Create Bill)', sub: 'گاہک کو مال بیچیں اور پرچی نکالیں', route: '/bills', color: '#1D4ED8', icon: 'receipt-outline' as const },
-                  { step: '3', title: 'کھاتہ / پیشگی (Khata)', sub: 'حساب، پیشگی اور اردو پرچی', route: '/commission/khata', color: '#15803D', icon: 'book-outline' as const },
-                  { step: '4', title: 'واجب الادا (Payables)', sub: 'زمینداروں کے باقی پیسے دیں', route: '/commission/payables', color: '#B91C1C', icon: 'cash-outline' as const },
+                  { step: '1', title: 'Buy Stock', sub: 'Add grain purchased from Zamindar', route: '/commission/lots', color: '#0F766E', icon: 'cube-outline' as const },
+                  { step: '2', title: 'Create Bill', sub: 'Sell stock & print parchi', route: '/bills', color: '#1D4ED8', icon: 'receipt-outline' as const },
+                  { step: '3', title: 'Khata / Peshgi', sub: 'Balances, Peshgi & Urdu parchi', route: '/commission/khata', color: '#15803D', icon: 'book-outline' as const },
+                  { step: '4', title: 'Payables (Dena)', sub: 'Pending payments to Zamindars', route: '/commission/payables', color: '#B91C1C', icon: 'cash-outline' as const },
                 ].map((q) => (
                   <TouchableOpacity
                     key={q.step}

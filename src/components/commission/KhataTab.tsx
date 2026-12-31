@@ -327,19 +327,19 @@ export function KhataTab({
       const linked = slipMatch
         ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
         : null;
-      if (linked) return `${linked.productName} · نقد ادائیگی (${slipMatch![0]})`;
-      return slipMatch ? `نقد ادائیگی (${slipMatch[0]})` : 'نقد ادائیگی (Cash Paid)';
+      if (linked) return `${linked.productName} · Cash Paid (${slipMatch![0]})`;
+      return slipMatch ? `Cash Paid (${slipMatch[0]})` : 'Cash Paid';
     }
     if (raw.toLowerCase().startsWith('payment received')) {
       const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
       const linked = slipMatch
         ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
         : null;
-      if (linked) return `${linked.productName} · نقد وصولی (${slipMatch![0]})`;
-      return slipMatch ? `نقد وصولی (${slipMatch[0]})` : 'نقد وصولی (Cash Received)';
+      if (linked) return `${linked.productName} · Cash Received (${slipMatch![0]})`;
+      return slipMatch ? `Cash Received (${slipMatch[0]})` : 'Cash Received';
     }
     if (raw.toLowerCase().includes('advance') || e.entryType === 'advance') {
-      return 'پیشگی / ایڈوانس (Peshgi)';
+      return 'Peshgi / Advance';
     }
     // Trim long parenthetical math if already shown in weight/amount columns
     return raw.replace(/\s*\([^)]*Paid Rs[^)]*\)/i, '').trim();
@@ -376,9 +376,6 @@ export function KhataTab({
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(khataTotals.totalLenaPaisa)}
               </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.success, marginTop: 3 }}>
-                {khataTotals.lenaCount} لوگ · {balanceFilter === 'lena' ? 'Showing Lena ✓' : 'Tap to view'}
-              </Text>
             </Card>
             <Card
               onPress={() => setBalanceFilter((prev) => (prev === 'dena' ? 'all' : 'dena'))}
@@ -390,9 +387,6 @@ export function KhataTab({
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PAYABLES (DENA)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(khataTotals.totalDenaPaisa)}
-              </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.danger, marginTop: 3 }}>
-                {khataTotals.denaCount} لوگ · {balanceFilter === 'dena' ? 'Showing Dena ✓' : 'Tap to view'}
               </Text>
             </Card>
             <Card
@@ -410,22 +404,16 @@ export function KhataTab({
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.text, marginTop: 4 }}>
                 {parties.length}
               </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSecondary, marginTop: 3 }}>
-                {balanceFilter === 'all' ? 'Showing All ✓' : 'Tap to show all'}
-              </Text>
             </Card>
           </View>
 
           <Card style={styles.card}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 10, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
               <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
-                Khata Accounts (زمیندار · کسٹمر · آڑھتی)
+                Khata Accounts (Zamindar · Customer · Aarhtiya)
               </Text>
               <Button title="+ New Account" size="small" onPress={() => setNewAcctOpen(true)} />
             </View>
-            <Text style={{ fontSize: 12, color: theme.textSecondary, marginBottom: 10 }}>
-              کسی بھی نام پر کلک کر کے اس کا مکمل کھاتہ، پیشگی اور اردو پرچی دیکھیں۔
-            </Text>
             <TextInput
               style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
               placeholder="Search Khata by name (e.g. Ali), phone, village, or account #..."
@@ -497,7 +485,7 @@ export function KhataTab({
                       <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accent }}>({p.accountNumber})</Text>
                       <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
                         <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSecondary }}>
-                          {p.role === 'farmer' ? 'ZAMINDAR (زمیندار)' : p.role === 'buyer' ? 'CUSTOMER (کسٹمر)' : p.role === 'aarhti' ? 'AARHTIYA (آڑھتی)' : 'BOTH'}
+                          {p.role === 'farmer' ? 'ZAMINDAR' : p.role === 'buyer' ? 'CUSTOMER' : p.role === 'aarhti' ? 'AARHTIYA' : 'BOTH'}
                         </Text>
                       </View>
                     </View>
@@ -517,7 +505,7 @@ export function KhataTab({
                         {formatPaisa(Math.abs(p.balancePaisa))}
                       </Text>
                       <Text style={{ fontSize: 10, fontWeight: '700', color: p.balancePaisa > 0 ? theme.success : p.balancePaisa < 0 ? theme.danger : theme.textMuted }}>
-                        {p.balancePaisa > 0 ? 'Lena / Peshgi (لینا)' : p.balancePaisa < 0 ? 'Dena (دینا)' : 'Settled (صاف)'}
+                        {p.balancePaisa > 0 ? 'Lena / Peshgi' : p.balancePaisa < 0 ? 'Dena' : 'Settled'}
                       </Text>
                     </View>
                     <View style={{ backgroundColor: theme.primary + '14', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
@@ -592,7 +580,7 @@ export function KhataTab({
                 <Button title="WhatsApp" size="small" variant="outline" onPress={() => onSharePartyWhatsApp(selectedParty, entries)} />
               )}
               {onPrintPartyStatement && (
-                <Button title="Print (اردو پرنٹ)" size="small" variant="outline" onPress={() => onPrintPartyStatement(selectedParty, entries)} />
+                <Button title="Print (Urdu)" size="small" variant="outline" onPress={() => onPrintPartyStatement(selectedParty, entries)} />
               )}
             </View>
           </Card>
@@ -606,11 +594,10 @@ export function KhataTab({
                 entryTypeFilter === 'payment' && { borderColor: theme.danger, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM / CASH & PESHGI (نام)</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM / CASH & PESHGI</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalDebitPaisa)}
               </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to filter payments</Text>
             </Card>
             <Card
               onPress={() => setEntryTypeFilter((prev) => (prev === 'settlement' ? 'all' : 'settlement'))}
@@ -619,11 +606,10 @@ export function KhataTab({
                 entryTypeFilter === 'settlement' && { borderColor: theme.success, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA / MAAL & WASOOLI (جمع)</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA / MAAL & WASOOLI</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalCreditPaisa)}
               </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to filter stock/maal</Text>
             </Card>
             <Card
               onPress={() => setEntryTypeFilter('all')}
@@ -632,7 +618,7 @@ export function KhataTab({
                 entryTypeFilter === 'all' && { borderColor: theme.primary, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NET KHATA BALANCE (صافی کھاتہ)</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NET KHATA BALANCE</Text>
               <Text
                 style={{
                   fontSize: 17,
@@ -643,7 +629,6 @@ export function KhataTab({
               >
                 {formatBalanceLabel(selectedParty.balancePaisa)}
               </Text>
-              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to show all</Text>
             </Card>
           </View>
 
@@ -660,11 +645,11 @@ export function KhataTab({
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.filterRow}>
                 {([
-                  ['all', 'All (سب)'],
-                  ['sale', 'Sale (فروخت)'],
-                  ['settlement', 'Maal / Stock (مال)'],
-                  ['payment', 'Payment (ادائیگی)'],
-                  ['advance', 'Peshgi (پیشگی)'],
+                  ['all', 'All'],
+                  ['sale', 'Sale'],
+                  ['settlement', 'Stock / Maal'],
+                  ['payment', 'Payment'],
+                  ['advance', 'Peshgi'],
                   ['manual', 'Manual'],
                   ['reversal', 'Reversal'],
                 ] as const).map(([et, etLabel]) => (
@@ -697,11 +682,11 @@ export function KhataTab({
               <View>
                 <View style={[styles.tableHeader, { borderBottomColor: theme.border, backgroundColor: theme.background }]}>
                   <Text style={[styles.th, { flex: 1.1, color: theme.textSecondary }]}>Date / Slip</Text>
-                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Jins / Name (نام و جنس)</Text>
-                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Weight (وزن)</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam (نام)</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama (جمع)</Text>
-                  <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance (بقایا)</Text>
+                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Jins / Name</Text>
+                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Weight</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama</Text>
+                  <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance</Text>
                   <Text style={[styles.th, { flex: 0.7, textAlign: 'right', color: theme.textSecondary }]}>Action</Text>
                 </View>
                 {entries.slice().reverse().map((e) => (
@@ -745,7 +730,7 @@ export function KhataTab({
                         {formatPaisa(Math.abs(e.runningBalancePaisa))}
                       </Text>
                       <Text style={{ fontSize: 10, fontWeight: '700', color: e.runningBalancePaisa > 0 ? theme.success : e.runningBalancePaisa < 0 ? theme.danger : theme.textMuted }}>
-                        {e.runningBalancePaisa > 0 ? 'Lena (لینا)' : e.runningBalancePaisa < 0 ? 'Dena (دینا)' : 'Settled'}
+                        {e.runningBalancePaisa > 0 ? 'Lena' : e.runningBalancePaisa < 0 ? 'Dena' : 'Settled'}
                       </Text>
                     </View>
                     <View style={{ flex: 0.7, alignItems: 'flex-end' }}>
@@ -865,7 +850,7 @@ export function KhataTab({
                   ]}
                 >
                   <Text style={{ color: payDirection === d ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
-                    {d === 'received' ? 'Received (وصولی)' : d === 'paid' ? 'Paid (ادائیگی)' : 'Peshgi / Advance (پیشگی)'}
+                    {d === 'received' ? 'Received' : d === 'paid' ? 'Paid' : 'Peshgi / Advance'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -873,7 +858,7 @@ export function KhataTab({
             {payDirection === 'advance_peshgi' && (
               <View style={{ backgroundColor: '#ECFDF5', borderColor: '#10B981', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 12 }}>
                 <Text style={{ fontSize: 12, fontWeight: '700', color: '#065F46' }}>
-                  Peshgi / Advance (پیشگی): Cash given to Zamindar in advance. It will automatically be deducted when they bring wheat/grain in Buy / Add Stock.
+                  Peshgi / Advance: Cash given to Zamindar in advance. It will automatically be deducted when they bring wheat/grain in Buy / Add Stock.
                 </Text>
               </View>
             )}
@@ -930,9 +915,9 @@ export function KhataTab({
               <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Account Type</Text>
               <View style={styles.filterRow}>
                 {([
-                  ['farmer', 'Zamindar (زمیندار)'],
-                  ['buyer', 'Customer (عام کسٹمر)'],
-                  ['aarhti', 'Aarhtiya (آڑھتی)'],
+                  ['farmer', 'Zamindar'],
+                  ['buyer', 'Customer'],
+                  ['aarhti', 'Aarhtiya'],
                   ['both', 'Both'],
                 ] as const).map(([r, label]) => (
                   <TouchableOpacity
@@ -1074,9 +1059,9 @@ export function KhataTab({
               <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Account Type</Text>
               <View style={styles.filterRow}>
                 {([
-                  ['farmer', 'Zamindar (زمیندار)'],
-                  ['buyer', 'Customer (عام کسٹمر)'],
-                  ['aarhti', 'Aarhtiya (آڑھتی)'],
+                  ['farmer', 'Zamindar'],
+                  ['buyer', 'Customer'],
+                  ['aarhti', 'Aarhtiya'],
                   ['both', 'Both'],
                 ] as const).map(([r, label]) => (
                   <TouchableOpacity
