@@ -30,7 +30,7 @@ import { useTheme } from '../hooks/use-theme';
 import { useRouter } from 'expo-router';
 import { shareSalesReportPDF } from '../services/pdfGenerator';
 import * as commissionDb from '../services/commissionDb';
-import { toPaisa } from '../services/commissionMath';
+import { fromGrams, toPaisa } from '../services/commissionMath';
 import * as sqlite from '../services/sqlite';
 import { validateCustomerName, validateCustomerPhone, detectCountryCode } from '../utils/phoneUtils';
 import { formatCustomerPhoneForWhatsApp } from '../utils/invoiceShare';
@@ -83,6 +83,10 @@ export default function BillsScreen() {
   // Tab State — cashiers default to create, managers/owners to history
   const [activeTab, setActiveTab] = useState<'history' | 'create' | 'customers' | 'installments'>(isCashier ? 'create' : 'history');
   const [billingPaymentType, setBillingPaymentType] = useState<'cash' | 'credit'>('cash');
+  const [creditPaidNow, setCreditPaidNow] = useState('0');
+  const [commissionLots, setCommissionLots] = useState<commissionDb.CommissionLot[]>([]);
+  const [commissionMaundKg, setCommissionMaundKg] = useState(40);
+  const [selectedWeightUnit, setSelectedWeightUnit] = useState<'kg' | 'maund' | 'ton'>('maund');
 
   // Search History State
   const [historySearch, setHistorySearch] = useState('');
@@ -462,13 +466,67 @@ export default function BillsScreen() {
     });
   }, [invoices, historySearch]);
 
-  // Filtered products list for product picker modal
+  const loadCommissionStock = useCallback(async () => {
+    if (categoryId === 'commission_shop' && user?.businessId) {
+      try {
+        const [lots, sett] = await Promise.all([
+          commissionDb.getLots(user.businessId),
+          commissionDb.getCommissionSettings(user.businessId),
+        ]);
+        setCommissionLots(lots);
+        setCommissionMaundKg(sett.maundKg || 40);
+      } catch (e) {
+        console.warn('Failed to load commission stock in POS:', e);
+      }
+    }
+  }, [categoryId, user?.businessId]);
+
+  useEffect(() => {
+    loadCommissionStock();
+  }, [loadCommissionStock]);
+
+  // Filtered products list for product picker modal (merges Mandi Stock lots when in Commission Shop)
   const filteredProducts = useMemo(() => {
-    return products.filter(p => 
-      p.name.toLowerCase().includes(searchProduct.toLowerCase()) ||
-      (p.category && p.category.toLowerCase().includes(searchProduct.toLowerCase()))
+    const q = searchProduct.toLowerCase();
+    let merged: any[] = products;
+    if (categoryId === 'commission_shop') {
+      const lotMap = new Map<string, { name: string; remainingGrams: number; ratePaisa: number }>();
+      for (const lot of commissionLots) {
+        if (lot.remainingGrams <= 0) continue;
+        const key = lot.productName.trim().toLowerCase();
+        const prev = lotMap.get(key) || {
+          name: lot.productName,
+          remainingGrams: 0,
+          ratePaisa: lot.purchaseRatePaisa || 0,
+        };
+        prev.remainingGrams += lot.remainingGrams;
+        if (lot.purchaseRatePaisa > 0) prev.ratePaisa = lot.purchaseRatePaisa;
+        lotMap.set(key, prev);
+      }
+      const commissionProducts = Array.from(lotMap.entries()).map(([key, info]) => {
+        const ratePerMan = Math.round(info.ratePaisa / 100);
+        return {
+          id: `clot_${key}`,
+          name: info.name,
+          price: ratePerMan,
+          purchasePrice: ratePerMan,
+          quantity: Number((info.remainingGrams / 1000).toFixed(2)),
+          lowStockThreshold: 0,
+          category: 'Mandi Stock',
+          _isCommissionStock: true,
+          _remainingGrams: info.remainingGrams,
+        };
+      });
+      const commNames = new Set(commissionProducts.map((cp) => cp.name.trim().toLowerCase()));
+      const regularNonDup = products.filter((p) => !commNames.has(p.name.trim().toLowerCase()));
+      merged = [...commissionProducts, ...regularNonDup];
+    }
+    return merged.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.category && p.category.toLowerCase().includes(q))
     );
-  }, [products, searchProduct]);
+  }, [products, commissionLots, categoryId, searchProduct]);
 
   // Invoice calculations (includes profit for owner — hidden from cashiers)
   const invoiceTotals = useMemo(() => {
@@ -706,15 +764,35 @@ export default function BillsScreen() {
   const handleAddProductToInvoice = () => {
     if (!selectedProduct) return;
     
-    const qty = parseInt(selectedQty, 10);
+    const qty = categoryId === 'commission_shop' ? parseFloat(selectedQty) : parseInt(selectedQty, 10);
     const price = parseFloat(selectedPrice);
 
     if (isNaN(qty) || qty <= 0) {
-      Alert.alert('Invalid Quantity', 'Please enter a valid product quantity.');
+      Alert.alert(categoryId === 'commission_shop' ? 'Invalid Weight' : 'Invalid Quantity', 'Please enter a valid amount.');
       return;
     }
 
-    if (qty > selectedProduct.quantity) {
+    const unitKg =
+      categoryId === 'commission_shop'
+        ? selectedWeightUnit === 'maund'
+          ? commissionMaundKg
+          : selectedWeightUnit === 'ton'
+            ? 1000
+            : 1
+        : 1;
+    const requestedGrams = Math.round(qty * unitKg * 1000);
+    const prodAny = selectedProduct as any;
+
+    if (categoryId === 'commission_shop' && prodAny._isCommissionStock) {
+      if (requestedGrams > (prodAny._remainingGrams || 0)) {
+        const availKg = ((prodAny._remainingGrams || 0) / 1000).toLocaleString('en-PK');
+        Alert.alert(
+          'Insufficient Stock',
+          `Available stock for ${selectedProduct.name} is ${availKg} kg. Cannot sell ${(requestedGrams / 1000).toLocaleString('en-PK')} kg.`
+        );
+        return;
+      }
+    } else if (qty > selectedProduct.quantity) {
       Alert.alert(
         'Insufficient Stock',
         `You only have ${selectedProduct.quantity} units of this product in stock. You cannot sell ${qty} units.`
@@ -727,36 +805,42 @@ export default function BillsScreen() {
       return;
     }
 
+    const unitLabel =
+      categoryId === 'commission_shop'
+        ? selectedWeightUnit === 'maund'
+          ? 'Man'
+          : selectedWeightUnit === 'ton'
+            ? 'Ton'
+            : 'Kg'
+        : '';
+    const displayName =
+      categoryId === 'commission_shop'
+        ? `${selectedProduct.name} (${qty} ${unitLabel})`
+        : selectedProduct.name;
+
     // Check if product already exists in invoice items
     const existingIndex = invoiceItems.findIndex(item => String(item.productId) === String(selectedProduct.id));
     const itemTotal = price * qty;
     const purchaseCost = getProductPurchasePrice(selectedProduct);
 
+    const newItemObj: any = {
+      productId: String(selectedProduct.id),
+      productName: displayName,
+      price,
+      purchasePrice: purchaseCost,
+      quantity: qty,
+      total: itemTotal,
+      ...(prodAny._isCommissionStock
+        ? { _commissionProductName: selectedProduct.name, _weightGrams: requestedGrams }
+        : {}),
+    };
+
     if (existingIndex > -1) {
-      // Overwrite/update existing row
       const updated = [...invoiceItems];
-      updated[existingIndex] = {
-        productId: String(selectedProduct.id),
-        productName: selectedProduct.name,
-        price,
-        purchasePrice: purchaseCost,
-        quantity: qty,
-        total: itemTotal
-      };
+      updated[existingIndex] = newItemObj;
       setInvoiceItems(updated);
     } else {
-      // Push new item row
-      setInvoiceItems([
-        ...invoiceItems,
-        {
-          productId: String(selectedProduct.id),
-          productName: selectedProduct.name,
-          price,
-          purchasePrice: purchaseCost,
-          quantity: qty,
-          total: itemTotal
-        }
-      ]);
+      setInvoiceItems([...invoiceItems, newItemObj]);
     }
 
     // Reset picker states
@@ -776,6 +860,10 @@ export default function BillsScreen() {
   // Select Product from Modal
   const handleSelectProduct = (product: sqlite.Product) => {
     setSelectedProduct(product);
+    const prodAny = product as any;
+    if (categoryId === 'commission_shop') {
+      setSelectedWeightUnit(prodAny._isCommissionStock ? 'maund' : 'kg');
+    }
     setSelectedPrice(product.price.toString());
     setSelectedQty('1');
   };
@@ -894,10 +982,48 @@ export default function BillsScreen() {
         const now = new Date().toISOString();
         let updatedKhataBalance: number | undefined = undefined;
 
+        // Deduct Mandi Stock (commission_lots) FIFO when Commission Shop items are sold from POS
+        if (categoryId === 'commission_shop' && user?.businessId) {
+          try {
+            const currentLots = await commissionDb.getLots(user.businessId);
+            for (const invItem of invoiceItems as any[]) {
+              if (invItem._commissionProductName && invItem._weightGrams > 0) {
+                let toDeduct = invItem._weightGrams;
+                const matchingLots = currentLots.filter(
+                  (l) =>
+                    l.remainingGrams > 0 &&
+                    l.productName.trim().toLowerCase() === String(invItem._commissionProductName).trim().toLowerCase()
+                );
+                for (const lot of matchingLots) {
+                  if (toDeduct <= 0) break;
+                  const take = Math.min(lot.remainingGrams, toDeduct);
+                  await commissionDb.recordLotAdjustment(user.businessId, {
+                    lotId: lot.id,
+                    adjustmentType: 'adjustment',
+                    gramsDelta: -take,
+                    reason: `POS Sale #${newInvoiceId.toUpperCase()}`,
+                    createdBy: user.id || 'pos',
+                  });
+                  toDeduct -= take;
+                }
+              }
+            }
+            loadCommissionStock();
+          } catch (stockErr) {
+            console.warn('Failed to deduct commission lot stock from POS:', stockErr);
+          }
+        }
+
         // If Credit Sale: automatically record in Customer Credit Ledger
         if (targetPaymentType === 'credit' && user?.businessId) {
           try {
             const businessId = user.businessId;
+            const paidNowNum =
+              categoryId === 'commission_shop'
+                ? Math.min(invoiceTotals.total, Math.max(0, parseFloat(creditPaidNow || '0') || 0))
+                : 0;
+            const creditRemainingNum = Math.max(0, invoiceTotals.total - paidNowNum);
+
             const existingAccounts = await sqlite.getCreditAccounts(businessId);
             let targetAccount = existingAccounts.find(
               a => a.customerName.trim().toLowerCase() === targetCustomerName.toLowerCase() ||
@@ -931,23 +1057,25 @@ export default function BillsScreen() {
               await sqlite.upsertCreditAccount(targetAccount);
             }
 
-            const tx: sqlite.CreditTransaction = {
-              id: 'crd_' + Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
-              accountId: targetAccount.id,
-              businessId,
-              type: 'debit',
-              amount: invoiceTotals.total,
-              description: `Credit Sale · Invoice #${newInvoiceId.toUpperCase()} (${invoiceItems.length} items)`,
-              createdAt: now,
-              createdBy: user.id,
-            };
-            await sqlite.addCreditTransaction(tx, targetAccount);
-            updatedKhataBalance = (targetAccount.balance || 0) + invoiceTotals.total;
+            if (creditRemainingNum > 0) {
+              const tx: sqlite.CreditTransaction = {
+                id: 'crd_' + Math.random().toString(36).substring(2, 11) + Date.now().toString(36),
+                accountId: targetAccount.id,
+                businessId,
+                type: 'debit',
+                amount: creditRemainingNum,
+                description: `Credit Sale · Invoice #${newInvoiceId.toUpperCase()} (${invoiceItems.length} items${paidNowNum > 0 ? `, Paid PKR ${paidNowNum}` : ''})`,
+                createdAt: now,
+                createdBy: user.id,
+              };
+              await sqlite.addCreditTransaction(tx, targetAccount);
+            }
+            updatedKhataBalance = (targetAccount.balance || 0) + creditRemainingNum;
             loadCreditAccounts();
 
             if (categoryId === 'commission_shop') {
               const summary = invoiceItems
-                .map((it) => `${it.productName} x${it.quantity}`)
+                .map((it) => `${it.productName}`)
                 .join(', ');
               await commissionDb.recordPosCreditSaleToKhata(businessId, {
                 customerName: targetCustomerName,
@@ -957,7 +1085,22 @@ export default function BillsScreen() {
                 itemsSummary: summary || `${invoiceItems.length} items`,
                 createdBy: user.id,
               });
+              if (paidNowNum > 0) {
+                const matched = await commissionDb.searchParties(businessId, targetCustomerPhone || targetCustomerName);
+                if (matched[0]) {
+                  await commissionDb.recordPayment(businessId, {
+                    paymentDate: new Date().toISOString().split('T')[0],
+                    partyId: matched[0].id,
+                    direction: 'received',
+                    amountPaisa: toPaisa(paidNowNum),
+                    paymentMethod: 'cash',
+                    notes: `Cash received on Credit Bill #${newInvoiceId.toUpperCase()}`,
+                    createdBy: user.id,
+                  });
+                }
+              }
             }
+            setCreditPaidNow('0');
           } catch (credErr) {
             console.warn('Failed to auto-log credit sale:', credErr);
           }
@@ -1637,6 +1780,26 @@ export default function BillsScreen() {
                   </View>
                 )}
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* Credit Customer Status & Limit Alert Card */}
@@ -1840,6 +2003,26 @@ export default function BillsScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* Service Charges Input */}
@@ -2002,6 +2185,26 @@ export default function BillsScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             <Button
@@ -2436,6 +2639,26 @@ export default function BillsScreen() {
                   keyboardType="numeric"
                 />
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             <View style={styles.formGridRow}>
@@ -2457,6 +2680,26 @@ export default function BillsScreen() {
                   keyboardType="numeric"
                 />
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* Calculations Output Box */}
@@ -2484,6 +2727,26 @@ export default function BillsScreen() {
                 <Text style={{ fontWeight: '700', color: theme.text }}>Total Deal Cost:</Text>
                 <Text style={{ fontWeight: '700', color: theme.primary }}>PKR {emiCalc.finalCost.toFixed(2)}</Text>
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             <Button
@@ -2514,6 +2777,26 @@ export default function BillsScreen() {
                   containerStyle={styles.searchInputContainer}
                 />
               </View>
+
+              {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Input
+                    label="Paid Now / Half Cash Received (PKR)"
+                    value={creditPaidNow}
+                    onChangeText={setCreditPaidNow}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Bill Total: PKR {invoiceTotals.total.toLocaleString('en-PK')}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#DC2626' }}>
+                      Remaining to Khata: PKR {Math.max(0, invoiceTotals.total - Math.max(0, parseFloat(creditPaidNow || '0') || 0)).toLocaleString('en-PK')}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
             {filteredInstallments.length === 0 ? (
@@ -3236,7 +3519,13 @@ export default function BillsScreen() {
                         {selectedProduct.name}
                       </Text>
                       <Text style={[styles.selectedProdStock, { color: selectedProduct.quantity <= selectedProduct.lowStockThreshold ? theme.danger : theme.textSecondary }]}>
-                        Stock: {selectedProduct.quantity} units available
+                        {categoryId === 'commission_shop' && (selectedProduct as any)._isCommissionStock
+                          ? (() => {
+                              const remG = (selectedProduct as any)._remainingGrams || 0;
+                              const { maunds, kg } = fromGrams(remG, commissionMaundKg);
+                              return `Stock: ${(remG / 1000).toLocaleString('en-PK')} kg (${maunds} Man ${kg} Kg) available`;
+                            })()
+                          : `Stock: ${selectedProduct.quantity} units available`}
                       </Text>
                     </View>
                     {canViewProfit && (() => {
@@ -3245,7 +3534,7 @@ export default function BillsScreen() {
                         <View style={{ alignItems: 'flex-end', backgroundColor: theme.primary + '15', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
                           <Text style={{ fontSize: 10, fontWeight: '800', color: theme.primary }}>PURCHASE PRICE</Text>
                           <Text style={{ fontSize: 13, fontWeight: '900', color: theme.primary, marginTop: 1 }}>
-                            PKR {selPp.toLocaleString('en-PK')}
+                            PKR {selPp.toLocaleString('en-PK')}{categoryId === 'commission_shop' ? ' / Man' : ''}
                           </Text>
                         </View>
                       ) : null;
@@ -3253,10 +3542,53 @@ export default function BillsScreen() {
                   </View>
                 </View>
 
+                {categoryId === 'commission_shop' && (
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                    {([
+                      ['kg', 'Kg'],
+                      ['maund', `Man (${commissionMaundKg}kg)`],
+                      ['ton', 'Ton (1000kg)'],
+                    ] as const).map(([u, lbl]) => {
+                      const active = selectedWeightUnit === u;
+                      return (
+                        <TouchableOpacity
+                          key={u}
+                          onPress={() => {
+                            if (selectedWeightUnit === u) return;
+                            const oldKg = selectedWeightUnit === 'maund' ? commissionMaundKg : selectedWeightUnit === 'ton' ? 1000 : 1;
+                            const newKg = u === 'maund' ? commissionMaundKg : u === 'ton' ? 1000 : 1;
+                            const curP = parseFloat(selectedPrice || '0') || 0;
+                            if (curP > 0) {
+                              const converted = (curP / oldKg) * newKg;
+                              setSelectedPrice(Number.isInteger(converted) ? String(converted) : converted.toFixed(2));
+                            }
+                            setSelectedWeightUnit(u);
+                          }}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            alignItems: 'center',
+                            backgroundColor: active ? theme.primary : theme.background,
+                            borderColor: active ? theme.primary : theme.border,
+                          }}
+                        >
+                          <Text style={{ color: active ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{lbl}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
                 <View style={styles.rowInputs}>
                   <View style={styles.halfInput}>
                     <Input
-                      label="Sale Price (PKR )"
+                      label={
+                        categoryId === 'commission_shop'
+                          ? `Sale Price (PKR / ${selectedWeightUnit === 'maund' ? 'Man' : selectedWeightUnit === 'ton' ? 'Ton' : 'Kg'})`
+                          : 'Sale Price (PKR )'
+                      }
                       value={selectedPrice}
                       onChangeText={setSelectedPrice}
                       keyboardType="numeric"
@@ -3264,7 +3596,11 @@ export default function BillsScreen() {
                   </View>
                   <View style={styles.halfInput}>
                     <Input
-                      label="Quantity"
+                      label={
+                        categoryId === 'commission_shop'
+                          ? `Weight (${selectedWeightUnit === 'maund' ? 'Man' : selectedWeightUnit === 'ton' ? 'Ton' : 'Kg'})`
+                          : 'Quantity'
+                      }
                       value={selectedQty}
                       onChangeText={setSelectedQty}
                       keyboardType="numeric"
