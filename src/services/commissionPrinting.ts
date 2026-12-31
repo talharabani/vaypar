@@ -15,8 +15,337 @@ import { formatPaisa, formatWeight } from './commissionMath';
 
 export interface ShopPrintInfo {
   businessName: string;
+  ownerName?: string;
   phone?: string;
   address?: string;
+}
+
+const ROMAN_TO_URDU_WORDS: Record<string, string> = {
+  haji: 'حاجی',
+  muhammad: 'محمد',
+  mohammad: 'محمد',
+  ali: 'علی',
+  ahmad: 'احمد',
+  ahmed: 'احمد',
+  bilal: 'بلال',
+  talha: 'طلحہ',
+  ishaq: 'اسحاق',
+  usman: 'عثمان',
+  umar: 'عمر',
+  hamza: 'حمزہ',
+  fahad: 'فہد',
+  waseem: 'وسیم',
+  akram: 'اکرم',
+  aslam: 'اسلم',
+  arslan: 'ارسلان',
+  chawal: 'چاول',
+  basmati: 'باسمتی',
+  gandum: 'گندم',
+  wheat: 'گندم',
+  kapas: 'کپاس',
+  cotton: 'کپاس',
+  makai: 'مکئی',
+  maize: 'مکئی',
+  dhaan: 'دھان',
+  paddy: 'دھان',
+  munji: 'منجی',
+  chana: 'چنا',
+  gram: 'چنا',
+  sarson: 'سرسوں',
+  jute: 'جُوٹ',
+  plastic: 'پلاسٹک',
+  direct: 'ڈائریکٹ',
+  stock: 'اسٹاک',
+  'own stock': 'ذاتی اسٹاک',
+};
+
+export function romanToUrduForSlip(text?: string): string {
+  const raw = (text || '').trim();
+  if (!raw) return '-';
+  // Already contains Arabic/Urdu script -> return as-is
+  if (/[\u0600-\u06FF]/.test(raw)) return raw;
+  const lower = raw.toLowerCase();
+  if (ROMAN_TO_URDU_WORDS[lower]) return ROMAN_TO_URDU_WORDS[lower];
+  return raw
+    .split(/\s+/)
+    .map((w) => ROMAN_TO_URDU_WORDS[w.toLowerCase()] || w)
+    .join(' ');
+}
+
+function generateUrduMandiTemplateHTML(params: {
+  shop: ShopPrintInfo;
+  settings: CommissionSettings;
+  slipTitle: string;
+  slipNumber: string;
+  date: string;
+  partyLabel: string;
+  partyName: string;
+  partyPhone?: string;
+  jinsName: string;
+  gradeName?: string;
+  bagCount: number;
+  bagType?: 'jute' | 'plastic';
+  kaantaKg: number;
+  bardanaKg: number;
+  mazdooriKg: number;
+  kaatKg: number;
+  baqayaKg: number;
+  saafiMaunds: number;
+  saafiKg: number;
+  ratePerManText: string;
+  totalAmountText: string;
+  paidLabel: string;
+  paidAmountText: string;
+  balanceLabel: string;
+  balanceAmountText: string;
+  extraRowsHtml?: string;
+  vehicleNumber?: string;
+  notes?: string;
+}): string {
+  const { shop, settings } = params;
+  const bizTitle = escapeHtml(shop.businessName || 'کمیشن شاپ');
+  const ownerTitle = escapeHtml(romanToUrduForSlip(shop.ownerName || shop.businessName || 'مالک'));
+  const addr = escapeHtml(shop.address || settings.slipHeader || 'غلہ منڈی');
+  const phone = escapeHtml(shop.phone || '');
+  const partyUrdu = escapeHtml(romanToUrduForSlip(params.partyName));
+  const jinsUrdu = escapeHtml(romanToUrduForSlip(params.jinsName));
+  const bagTypeUrdu = params.bagType === 'plastic' ? 'پلاسٹک' : 'جُوٹ';
+
+  return `<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(params.slipTitle)} - ${escapeHtml(params.slipNumber)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body {
+      font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, sans-serif;
+      margin: 0;
+      padding: 18px;
+      background: #F3F4F6;
+      color: #111827;
+      direction: rtl;
+    }
+    .pad {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border: 2px solid #166534;
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+    }
+    .top-banner {
+      position: relative;
+      padding: 18px 22px 14px 22px;
+      border-bottom: 3px solid #15803D;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      background: linear-gradient(135deg, #FFFFFF 55%, #ECFDF5 100%);
+    }
+    .corner-art {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #84CC16, #15803D);
+      padding: 10px 14px;
+      border-radius: 14px;
+      box-shadow: 0 3px 10px rgba(21,128,61,0.22);
+    }
+    .emblem {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2px solid #FEF08A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .biz-block { flex: 1; text-align: right; }
+    .biz-name {
+      font-size: 26px;
+      font-weight: 800;
+      color: #B91C1C;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .biz-sub {
+      font-size: 13px;
+      font-weight: 700;
+      color: #166534;
+      margin-top: 2px;
+    }
+    .prop-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12.5px;
+      margin-top: 6px;
+      color: #1F2937;
+    }
+    .address-pill {
+      margin-top: 8px;
+      background: #14532D;
+      color: #FFFFFF;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .meta-bar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 18px;
+      padding: 12px 22px;
+      background: #F9FAFB;
+      border-bottom: 1.5px solid #D1D5DB;
+      font-size: 13.5px;
+    }
+    .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
+    .meta-label { font-weight: 700; color: #374151; }
+    .meta-val { font-weight: 800; color: #111827; }
+    .watermark {
+      position: absolute;
+      top: 56%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 86px;
+      opacity: 0.045;
+      pointer-events: none;
+      user-select: none;
+    }
+    .content { padding: 14px 22px 20px 22px; position: relative; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th {
+      background: #1F2937;
+      color: #FFFFFF;
+      padding: 8px 12px;
+      text-align: right;
+      font-weight: 700;
+    }
+    th.val-col { text-align: left; }
+    td {
+      border-bottom: 1px solid #D1D5DB;
+      padding: 7px 12px;
+      color: #111827;
+    }
+    td.val-col {
+      text-align: left;
+      font-weight: 700;
+      font-family: 'Inter', Tahoma, sans-serif;
+      direction: ltr;
+    }
+    tr.highlight td { background: #ECFDF5; font-weight: 800; color: #065F46; }
+    .total-strip {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #FEF2F2;
+      border: 2px solid #DC2626;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .total-badge {
+      background: #DC2626;
+      color: #FFFFFF;
+      padding: 10px 20px;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .total-val {
+      padding: 10px 20px;
+      font-size: 19px;
+      font-weight: 900;
+      color: #991B1B;
+      font-family: 'Inter', Tahoma, sans-serif;
+      direction: ltr;
+    }
+    .footer-note {
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: #6B7280;
+      text-align: center;
+      border-top: 1px dashed #D1D5DB;
+      padding-top: 8px;
+    }
+    @media print {
+      body { background: #FFFFFF; padding: 0; }
+      .pad { border: 1.5px solid #166534; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="pad">
+    <div class="watermark">🌾</div>
+    <div class="top-banner">
+      <div class="biz-block">
+        <h1 class="biz-name">${bizTitle}</h1>
+        <div class="biz-sub">${escapeHtml(params.slipTitle)} · کمیشن شاپ / آڑھت</div>
+        <div class="prop-row">
+          <span><strong>پروپرائٹر:</strong> ${ownerTitle}</span>
+          ${phone ? `<span><strong>فون:</strong> <span dir="ltr">${phone}</span></span>` : ''}
+        </div>
+        <div class="address-pill">${addr}</div>
+      </div>
+      <div class="corner-art" title="Commission Shop">
+        <div class="emblem">🌾</div>
+        <div class="emblem">🌽</div>
+        <div class="emblem">⚖️</div>
+      </div>
+    </div>
+
+    <div class="meta-bar">
+      <div class="meta-item"><span class="meta-label">سلپ نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(params.slipNumber)}</span></div>
+      <div class="meta-item"><span class="meta-label">تاریخ:</span><span class="meta-val" dir="ltr">${escapeHtml(params.date)}</span></div>
+      <div class="meta-item"><span class="meta-label">${escapeHtml(params.partyLabel)}:</span><span class="meta-val">${partyUrdu}</span></div>
+      <div class="meta-item"><span class="meta-label">فون نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(params.partyPhone || '-')}</span></div>
+      ${params.vehicleNumber ? `<div class="meta-item"><span class="meta-label">گاڑی نمبر:</span><span class="meta-val" dir="ltr">${escapeHtml(params.vehicleNumber)}</span></div>` : ''}
+    </div>
+
+    <div class="content">
+      <table>
+        <thead>
+          <tr>
+            <th>تفصیل مال و وزن</th>
+            <th class="val-col">مقدار / رقم</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>جنس مال</strong></td><td class="val-col">${jinsUrdu}${params.gradeName ? ` (${escapeHtml(params.gradeName)})` : ''}</td></tr>
+          <tr><td><strong>تعداد بوری</strong></td><td class="val-col">${params.bagCount} (${bagTypeUrdu})</td></tr>
+          <tr><td><strong>کانٹا وزن</strong></td><td class="val-col">${params.kaantaKg.toLocaleString('en-PK')} کلو</td></tr>
+          <tr><td><strong>باردانہ کاٹ</strong></td><td class="val-col">-${params.bardanaKg.toLocaleString('en-PK')} کلو</td></tr>
+          <tr><td><strong>مزدوری</strong></td><td class="val-col">-${params.mazdooriKg.toLocaleString('en-PK')} کلو</td></tr>
+          <tr><td><strong>کاٹ</strong></td><td class="val-col">-${params.kaatKg.toLocaleString('en-PK')} کلو</td></tr>
+          <tr class="highlight"><td><strong>بقایا وزن</strong></td><td class="val-col">${params.baqayaKg.toLocaleString('en-PK')} کلو</td></tr>
+          <tr class="highlight"><td><strong>صافی وزن</strong></td><td class="val-col">${params.saafiMaunds} من ${params.saafiKg} کلو</td></tr>
+          <tr><td><strong>ریٹ (فی من)</strong></td><td class="val-col">${escapeHtml(params.ratePerManText)}</td></tr>
+          <tr><td><strong>کل رقم</strong></td><td class="val-col">${escapeHtml(params.totalAmountText)}</td></tr>
+          ${params.extraRowsHtml || ''}
+          <tr><td><strong>${escapeHtml(params.paidLabel)}</strong></td><td class="val-col">${escapeHtml(params.paidAmountText)}</td></tr>
+        </tbody>
+      </table>
+
+      <div class="total-strip">
+        <div class="total-badge">${escapeHtml(params.balanceLabel)}</div>
+        <div class="total-val">${escapeHtml(params.balanceAmountText)}</div>
+      </div>
+
+      ${params.notes ? `<div class="footer-note">${escapeHtml(params.notes)}</div>` : ''}
+      <div class="footer-note">${escapeHtml(settings.slipFooter || 'شکریہ — تیار کردہ ویپار')}</div>
+    </div>
+  </div>
+</body>
+</html>`;
 }
 
 function escapeHtml(text: string): string {
@@ -73,75 +402,46 @@ export function generateBuyerSaleSlipHTML(
   sale: CommissionSale,
   charges: CommissionSaleCharge[]
 ): string {
-  const isRtl = settings.language === 'ur';
   const buyerCharges = charges.filter((c) => c.payer === 'buyer' && c.amountPaisa > 0);
-  const saafi = {
-    maunds: Math.floor(sale.weightGrams / ((sale.maundKgSnapshot || 40) * 1000)),
-    kg: Number(((sale.weightGrams % ((sale.maundKgSnapshot || 40) * 1000)) / 1000).toFixed(2)),
-  };
-  const saafiStr = `${saafi.maunds} Man ${saafi.kg} Kg`;
-  const kaantaKg = ((sale.kaantaGrams || sale.weightGrams) / 1000).toLocaleString('en-PK');
-  const bardanaKg = ((sale.bardanaGrams || 0) / 1000).toLocaleString('en-PK');
-  const mazdooriKg = ((sale.mazdooriGrams || 0) / 1000).toLocaleString('en-PK');
-  const kaatKg = ((sale.kaatGrams || 0) / 1000).toLocaleString('en-PK');
-  const baqayaKg = (sale.weightGrams / 1000).toLocaleString('en-PK');
-
-  const chargeRows = buyerCharges
+  const maundKg = sale.maundKgSnapshot || 40;
+  const saafiMaunds = Math.floor(sale.weightGrams / (maundKg * 1000));
+  const saafiKg = Number(((sale.weightGrams % (maundKg * 1000)) / 1000).toFixed(2));
+  const extraRows = buyerCharges
     .map(
-      (c) => `
-      <div class="totals-row">
-        <span>${escapeHtml(isRtl && c.nameUr ? c.nameUr : c.name)}</span>
-        <span>${formatPaisa(c.amountPaisa)}</span>
-      </div>`
+      (c) =>
+        `<tr><td><strong>${escapeHtml(c.nameUr || c.name)}</strong></td><td class="val-col">+${formatPaisa(c.amountPaisa)}</td></tr>`
     )
     .join('');
 
-  const body = `
-    <div class="header">
-      <div>
-        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
-        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
-        ${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}
-        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
-      </div>
-      <div>
-        <span class="badge">${isRtl ? 'پرچی' : 'SALE SLIP'}</span>
-        <div style="font-weight:800;margin-top:6px;">${isRtl ? 'حوالہ نمبر:' : 'Hawala #:'} ${escapeHtml(sale.hawalaNumber || sale.slipNumber)}</div>
-        <div class="muted">${isRtl ? 'تاریخ:' : 'Date:'} ${escapeHtml(sale.saleDate)}</div>
-      </div>
-    </div>
-
-    <div class="meta">
-      <div><strong>${isRtl ? 'محترم جناب:' : 'Customer:'}</strong> ${escapeHtml(sale.buyerName)}</div>
-      <div><strong>${isRtl ? 'فون:' : 'Phone:'}</strong> ${escapeHtml(sale.buyerPhone || '-')}</div>
-      <div><strong>${isRtl ? 'جنس مال:' : 'Jins Maal:'}</strong> ${escapeHtml(sale.productName)} (${escapeHtml(sale.gradeName)})</div>
-      <div><strong>${isRtl ? 'تعداد بوری:' : 'Tadaad Bori:'}</strong> ${sale.bagCount || 0} (${sale.bagType === 'plastic' ? 'Plastic / Tora' : 'Jute Bori'})</div>
-    </div>
-
-    <table>
-      <tbody>
-        <tr><td>${isRtl ? 'کانٹا وزن (Kaanta)' : 'Kaanta Wazan'}</td><td class="num">${kaantaKg} kg</td></tr>
-        <tr><td>${isRtl ? 'باردانہ کاٹ (Bardana)' : 'Bardana Kaat'}</td><td class="num">${bardanaKg} kg</td></tr>
-        <tr><td>${isRtl ? 'مزدوری (Mazdoori)' : 'Mazdoori'}</td><td class="num">${mazdooriKg} kg</td></tr>
-        <tr><td>${isRtl ? 'کاٹ (Kaat)' : 'Kaat'}</td><td class="num">${kaatKg} kg</td></tr>
-        <tr><td><strong>${isRtl ? 'بقایا وزن (Baqaya)' : 'Baqaya Wazan'}</strong></td><td class="num"><strong>${baqayaKg} kg</strong></td></tr>
-        <tr><td><strong>${isRtl ? 'صافی وزن (Saafi)' : 'Saafi Wazan'}</strong></td><td class="num"><strong>${saafiStr}</strong></td></tr>
-        <tr><td>${isRtl ? 'ریٹ (فی من)' : 'Rate (per 40 kg Man)'}</td><td class="num">${formatPaisa(sale.ratePaisa)}</td></tr>
-      </tbody>
-    </table>
-
-    <div class="totals">
-      <div class="totals-row"><span>${isRtl ? 'رقم (Raqam)' : 'Raqam'}</span><span>${formatPaisa(sale.grossAmountPaisa)}</span></div>
-      ${chargeRows}
-      ${(sale.extraChargePaisa || 0) !== 0 ? `<div class="totals-row"><span>${escapeHtml(sale.extraChargeLabel || 'Extra Adjustment')}</span><span>${(sale.extraChargePaisa || 0) < 0 ? `- ${formatPaisa(Math.abs(sale.extraChargePaisa || 0))}` : formatPaisa(sale.extraChargePaisa || 0)}</span></div>` : ''}
-      <div class="totals-row grand"><span>${isRtl ? 'کل رقم' : 'Total'}</span><span>${formatPaisa(sale.buyerTotalPaisa)}</span></div>
-      <div class="totals-row"><span>${isRtl ? 'وصول شدہ' : 'Paid'} (${escapeHtml(sale.paymentMethod)})</span><span>${formatPaisa(sale.paidAmountPaisa)}</span></div>
-      <div class="totals-row"><strong>${isRtl ? 'بقایا (لینا)' : 'Remaining Balance'}</strong><strong>${formatPaisa(sale.balancePaisa)}</strong></div>
-    </div>
-    ${settings.slipFooter ? `<div class="footer">${escapeHtml(settings.slipFooter)}</div>` : ''}
-  `;
-
-  return wrapHtmlDocument(`Sale Slip ${sale.slipNumber}`, body, isRtl);
+  return generateUrduMandiTemplateHTML({
+    shop,
+    settings,
+    slipTitle: 'فروخت پرچی',
+    slipNumber: sale.hawalaNumber || sale.slipNumber,
+    date: sale.saleDate,
+    partyLabel: 'نام خریدار',
+    partyName: sale.buyerName,
+    partyPhone: sale.buyerPhone,
+    jinsName: sale.productName,
+    gradeName: sale.gradeName,
+    bagCount: sale.bagCount || 0,
+    bagType: sale.bagType === 'plastic' ? 'plastic' : 'jute',
+    kaantaKg: (sale.kaantaGrams || sale.weightGrams) / 1000,
+    bardanaKg: (sale.bardanaGrams || 0) / 1000,
+    mazdooriKg: (sale.mazdooriGrams || 0) / 1000,
+    kaatKg: (sale.kaatGrams || 0) / 1000,
+    baqayaKg: sale.weightGrams / 1000,
+    saafiMaunds,
+    saafiKg,
+    ratePerManText: formatPaisa(sale.ratePaisa),
+    totalAmountText: formatPaisa(sale.buyerTotalPaisa),
+    paidLabel: 'وصول شدہ رقم',
+    paidAmountText: formatPaisa(sale.paidAmountPaisa),
+    balanceLabel: 'ٹوٹل بقایا (لینا)',
+    balanceAmountText: formatPaisa(sale.balancePaisa),
+    extraRowsHtml: extraRows,
+    notes: sale.notes,
+  });
 }
 
 export function generateFarmerSettlementSlipHTML(
@@ -641,65 +941,127 @@ export function generateStockInPurchaseSlipHTML(
   settings: CommissionSettings,
   data: StockInPurchaseSlipData
 ): string {
-  const isRtl = settings.language === 'ur';
   const maundKg = settings.maundKg || 40;
-  const saafiMan = Math.floor(data.netGrams / (maundKg * 1000));
+  const saafiMaunds = Math.floor(data.netGrams / (maundKg * 1000));
   const saafiKg = Number(((data.netGrams % (maundKg * 1000)) / 1000).toFixed(2));
-  const saafiStr = `${saafiMan} Man ${saafiKg} Kg`;
 
-  const body = `
-    <div class="header">
-      <div>
-        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
-        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
-        ${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}
-        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
-      </div>
-      <div>
-        <span class="badge">${isRtl ? 'خریداری / اسٹاک پرچی' : 'STOCK-IN / PURCHASE PARCHI'}</span>
-        <div style="font-weight:800;margin-top:6px;">${isRtl ? 'سلپ نمبر:' : 'Slip #:'} ${escapeHtml(data.slipNumber)}</div>
-        <div class="muted">${isRtl ? 'تاریخ:' : 'Date:'} ${escapeHtml(data.lotDate)}</div>
-      </div>
-    </div>
+  return generateUrduMandiTemplateHTML({
+    shop,
+    settings,
+    slipTitle: 'خریداری / اسٹاک پرچی',
+    slipNumber: data.slipNumber,
+    date: data.lotDate,
+    partyLabel: 'نام زمیندار',
+    partyName: data.supplierName || 'ذاتی اسٹاک',
+    partyPhone: data.supplierPhone,
+    jinsName: data.productName,
+    gradeName: data.gradeName,
+    bagCount: data.bagCount || 0,
+    bagType: data.bagType,
+    kaantaKg: data.kaantaGrams / 1000,
+    bardanaKg: data.bardanaGrams / 1000,
+    mazdooriKg: data.mazdooriGrams / 1000,
+    kaatKg: data.kaatGrams / 1000,
+    baqayaKg: data.netGrams / 1000,
+    saafiMaunds,
+    saafiKg,
+    ratePerManText: formatPaisa(data.ratePaisa),
+    totalAmountText: formatPaisa(data.totalAmountPaisa),
+    paidLabel: 'ابھی ادا شدہ رقم',
+    paidAmountText: formatPaisa(data.paidNowPaisa),
+    balanceLabel: 'ٹوٹل بقایا (دینا)',
+    balanceAmountText: formatPaisa(Math.max(0, data.remainingDenaPaisa)),
+    vehicleNumber: data.vehicleNumber,
+    notes: data.notes,
+  });
+}
 
-    <div class="meta">
-      <div><strong>${isRtl ? 'زمیندار / سپلائر:' : 'Zamindar / Supplier:'}</strong> ${escapeHtml(data.supplierName || 'Self / Own Stock')}</div>
-      <div><strong>${isRtl ? 'فون:' : 'Phone:'}</strong> ${escapeHtml(data.supplierPhone || '-')}</div>
-      <div><strong>${isRtl ? 'جنس مال:' : 'Commodity:'}</strong> ${escapeHtml(data.productName)} (${escapeHtml(data.gradeName)})</div>
-      <div><strong>${isRtl ? 'تعداد بوری:' : 'Bags:'}</strong> ${data.bagCount || 0} (${data.bagType === 'plastic' ? 'Plastic' : 'Jute'})</div>
-      ${data.vehicleNumber ? `<div><strong>${isRtl ? 'گاڑی نمبر:' : 'Vehicle #:'}</strong> ${escapeHtml(data.vehicleNumber)}</div>` : ''}
-    </div>
+export function generatePosUrduMandiSlipHTML(
+  shop: ShopPrintInfo,
+  invoice: {
+    id: string;
+    createdAt: string;
+    customerName?: string;
+    customerPhone?: string;
+    total: number;
+    paymentMethod?: string;
+    mandiDetails?: {
+      serialNumber?: string;
+      bags?: number;
+      bagType?: 'jute' | 'plastic';
+      kaantaKg?: number;
+      bardanaKg?: number;
+      mazdooriKg?: number;
+      kaatKg?: number;
+      baqayaKg?: number;
+      saafiStr?: string;
+      paidNow?: number;
+      remainingToKhata?: number;
+    };
+  },
+  items: Array<{ productName: string; price: number; quantity: number; total: number }>
+): string {
+  const m = invoice.mandiDetails || {};
+  const d = new Date(invoice.createdAt);
+  const dateStr = isNaN(d.getTime()) ? invoice.createdAt.split('T')[0] : d.toISOString().split('T')[0];
+  const jinsSummary = items.map((it) => it.productName).join('، ') || 'مال';
+  const avgRate = items[0]?.price || 0;
+  const baqayaKg = m.baqayaKg ?? 0;
+  const saafiMaunds = Math.floor(baqayaKg / 40);
+  const saafiKg = Number((baqayaKg % 40).toFixed(2));
+  const isCredit = invoice.paymentMethod === 'credit';
+  const paidNum = m.paidNow !== undefined ? m.paidNow : isCredit ? 0 : invoice.total;
+  const remNum = m.remainingToKhata !== undefined ? m.remainingToKhata : Math.max(0, invoice.total - paidNum);
 
-    <table>
-      <thead>
-        <tr>
-          <th>${isRtl ? 'تفصیل وزن' : 'Weight Breakdown'}</th>
-          <th class="num">${isRtl ? 'وزن (کلو)' : 'Weight (kg)'}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td>${isRtl ? 'کانٹا وزن' : 'Kaanta (Gross) Weight'}</td><td class="num">${(data.kaantaGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
-        <tr><td>${isRtl ? 'باردانہ کاٹ' : 'Bardana Deduction'}</td><td class="num">-${(data.bardanaGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
-        <tr><td>${isRtl ? 'مزدوری' : 'Mazdoori Deduction'}</td><td class="num">-${(data.mazdooriGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
-        <tr><td>${isRtl ? 'کاٹ / نمی' : 'Kaat / Moisture'}</td><td class="num">-${(data.kaatGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
-        <tr><td><strong>${isRtl ? 'بقایا / صافی وزن' : 'Net / Baqaya Weight'}</strong></td><td class="num"><strong>${(data.netGrams / 1000).toLocaleString('en-PK')} kg (${saafiStr})</strong></td></tr>
-      </tbody>
-    </table>
+  const dummySettings = {
+    businessId: '',
+    maundKg: 40,
+    language: 'ur' as const,
+    slipHeader: '',
+    slipFooter: 'شکریہ — تیار کردہ ویپار',
+    slipLogoUri: '',
+    stockInPrefix: 'IN-',
+    salePrefix: 'SL-',
+    paymentPrefix: 'PM-',
+    settlementPrefix: 'ST-',
+    nextStockInNumber: 1,
+    nextSaleNumber: 1,
+    nextPaymentNumber: 1,
+    nextSettlementNumber: 1,
+    bardanaGramsPerBag: 2250,
+    plasticBardanaGramsPerBag: 1250,
+    mazdooriGramsPerBag: 500,
+    nextHawalaNumber: 1,
+    roundingRule: 'half_up_paisa' as const,
+    lastUpdated: '',
+  };
 
-    <div class="totals">
-      <div class="totals-row"><span>${isRtl ? 'ریٹ فی من' : 'Rate per Maund'}</span><span>${formatPaisa(data.ratePaisa)}</span></div>
-      <div class="totals-row"><span>${isRtl ? 'کل رقم' : 'Total Purchase Amount'}</span><span><strong>${formatPaisa(data.totalAmountPaisa)}</strong></span></div>
-      <div class="totals-row"><span>${isRtl ? 'ابھی ادا کیا گیا' : 'Paid Now'}</span><span>${formatPaisa(data.paidNowPaisa)}</span></div>
-      <div class="totals-row grand">
-        <span>${isRtl ? 'بقایا دینا (Dena)' : 'Remaining Payable (Dena)'}</span>
-        <span>${formatPaisa(Math.max(0, data.remainingDenaPaisa))}</span>
-      </div>
-    </div>
-    ${data.notes ? `<div class="footer">${escapeHtml(data.notes)}</div>` : ''}
-    ${settings.slipFooter ? `<div class="footer">${escapeHtml(settings.slipFooter)}</div>` : ''}
-  `;
-
-  return wrapHtmlDocument(`Stock-In ${data.slipNumber}`, body, isRtl);
+  return generateUrduMandiTemplateHTML({
+    shop,
+    settings: dummySettings,
+    slipTitle: 'فروخت پرچی',
+    slipNumber: m.serialNumber || invoice.id.replace(/^inv_/i, '').toUpperCase(),
+    date: dateStr,
+    partyLabel: 'نام کسٹمر',
+    partyName: invoice.customerName || 'کیش کسٹمر',
+    partyPhone: invoice.customerPhone,
+    jinsName: jinsSummary,
+    bagCount: m.bags || 0,
+    bagType: m.bagType || 'jute',
+    kaantaKg: m.kaantaKg || 0,
+    bardanaKg: m.bardanaKg || 0,
+    mazdooriKg: m.mazdooriKg || 0,
+    kaatKg: m.kaatKg || 0,
+    baqayaKg,
+    saafiMaunds,
+    saafiKg,
+    ratePerManText: `Rs ${Math.round(avgRate).toLocaleString('en-PK')}`,
+    totalAmountText: `Rs ${Math.round(invoice.total).toLocaleString('en-PK')}`,
+    paidLabel: 'وصول شدہ رقم',
+    paidAmountText: `Rs ${Math.round(paidNum).toLocaleString('en-PK')}`,
+    balanceLabel: isCredit ? 'ٹوٹل بقایا (لینا / کھاتہ)' : 'ٹوٹل بل',
+    balanceAmountText: `Rs ${Math.round(isCredit ? remNum : invoice.total).toLocaleString('en-PK')}`,
+  });
 }
 
 export function generateStockInThermalSlipHTML(

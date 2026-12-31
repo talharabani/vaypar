@@ -1071,12 +1071,12 @@ export function LotsAndProductsTab({
                 style={{ flex: 1 }}
               />
               <Button
-                title="Print A4"
+                title="Urdu Parchi"
                 variant="outline"
                 onPress={() => {
                   if (!stockSlipPreview) return;
                   const html = generateStockInPurchaseSlipHTML(
-                    { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+                    { businessName: user?.businessName || 'Commission Shop', ownerName: user?.name, phone: user?.phone, address: user?.address },
                     settings,
                     stockSlipPreview
                   );

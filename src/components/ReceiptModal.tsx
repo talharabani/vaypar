@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/use-theme';
 import { shareInvoicePDF } from '../services/pdfGenerator';
+import { generatePosUrduMandiSlipHTML, printA4Html } from '../services/commissionPrinting';
 import * as sqlite from '../services/sqlite';
 import { Invoice, InvoiceItem } from '../services/sqlite';
 import { generateThermalBacksideHTML, generateThermalReceipt, generateThermalSlipHTML, openThermalPrintWindow, printThermalBacksideSlip, printThermalSlip, printViaWebBluetooth, simulatePrint } from '../services/thermalPrinter';
@@ -432,6 +433,27 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
                         style={{ flex: 0.8 }}
                       />
                     </View>
+                    {(user?.businessCategory === 'commission_shop' || (invoice as any).mandiDetails) && (
+                      <Button
+                        title="Urdu Parchi (Template)"
+                        variant="outline"
+                        size="medium"
+                        icon={<Ionicons name="document-text-outline" size={16} color={theme.primary} />}
+                        onPress={() => {
+                          const html = generatePosUrduMandiSlipHTML(
+                            {
+                              businessName: user?.businessName || 'کمیشن شاپ',
+                              ownerName: user?.name,
+                              phone: user?.phone,
+                              address: user?.address,
+                            },
+                            invoice,
+                            items
+                          );
+                          printA4Html(html);
+                        }}
+                      />
+                    )}
                   </View>
 
                   {printSuccess && (
