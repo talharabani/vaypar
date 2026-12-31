@@ -19,6 +19,9 @@ export interface ShopPrintInfo {
   ownerName?: string;
   phone?: string;
   address?: string;
+  logoUri?: string;
+  email?: string;
+  openingHours?: string;
 }
 
 const ROMAN_TO_URDU_WORDS: Record<string, string> = {
@@ -58,7 +61,109 @@ const ROMAN_TO_URDU_WORDS: Record<string, string> = {
   direct: 'ڈائریکٹ',
   stock: 'اسٹاک',
   'own stock': 'ذاتی اسٹاک',
+  my: 'مائی',
+  business: 'بزنس',
+  owner: 'اونر',
+  commission: 'کمیشن',
+  shop: 'شاپ',
+  aarhat: 'آڑھت',
+  traders: 'ٹریڈرز',
+  enterprises: 'انٹرپرائزز',
+  grain: 'گرین',
+  mandi: 'منڈی',
+  ghalla: 'غلہ',
+  brothers: 'برادرز',
+  sons: 'سنز',
+  bismillah: 'بسم اللہ',
+  madina: 'مدینہ',
+  al: 'ال',
+  agro: 'ایگرو',
+  rice: 'رائس',
+  mills: 'ملز',
+  malik: 'ملک',
+  choudhary: 'چوہدری',
+  sardar: 'سردار',
+  mian: 'میاں',
+  sheikh: 'شیخ',
+  khan: 'خان',
+  rana: 'رانا',
+  syed: 'سید',
+  rabani: 'ربانی',
+  hassan: 'حسن',
+  hussain: 'حسین',
+  imran: 'عمران',
+  kamran: 'کامران',
+  tariq: 'طارق',
+  khalid: 'خالد',
+  irfan: 'عرفان',
+  salman: 'سلمان',
+  farhan: 'فرحان',
+  nasir: 'ناصر',
+  zahid: 'زاہد',
+  naveed: 'نوید',
+  asif: 'آصف',
+  shahid: 'شاہد',
+  faisal: 'فیصل',
+  waqas: 'وقاص',
+  rizwan: 'رضوان',
+  adnan: 'عدنان',
+  javed: 'جاوید',
+  iqbal: 'اقبال',
+  zain: 'زین',
+  saad: 'سعد',
+  lahore: 'لاہور',
+  karachi: 'کراچی',
+  multan: 'ملتان',
+  faisalabad: 'فیصل آباد',
+  gujranwala: 'گوجرانوالہ',
+  okara: 'اوکاڑہ',
+  sahiwal: 'ساہیوال',
 };
+
+function transliterateWordToUrdu(word: string): string {
+  const w = word.toLowerCase();
+  if (ROMAN_TO_URDU_WORDS[w]) return ROMAN_TO_URDU_WORDS[w];
+  if (!/^[a-z]+$/i.test(w)) return word;
+  // Simple phonetic Roman-to-Urdu fallback for custom names
+  return w
+    .replace(/sh/g, 'ش')
+    .replace(/ch/g, 'چ')
+    .replace(/kh/g, 'خ')
+    .replace(/gh/g, 'غ')
+    .replace(/ph/g, 'ف')
+    .replace(/th/g, 'تھ')
+    .replace(/dh/g, 'دھ')
+    .replace(/bh/g, 'بھ')
+    .replace(/ee|ea|i$/g, 'ی')
+    .replace(/oo|ou/g, 'و')
+    .replace(/aa/g, 'ا')
+    .replace(/a/g, 'ا')
+    .replace(/b/g, 'ب')
+    .replace(/c/g, 'ک')
+    .replace(/d/g, 'د')
+    .replace(/e/g, 'ے')
+    .replace(/f/g, 'ف')
+    .replace(/g/g, 'گ')
+    .replace(/h/g, 'ہ')
+    .replace(/i/g, 'ی')
+    .replace(/j/g, 'ج')
+    .replace(/k/g, 'ک')
+    .replace(/l/g, 'ل')
+    .replace(/m/g, 'م')
+    .replace(/n/g, 'ن')
+    .replace(/o/g, 'و')
+    .replace(/p/g, 'پ')
+    .replace(/q/g, 'ق')
+    .replace(/r/g, 'ر')
+    .replace(/s/g, 'س')
+    .replace(/t/g, 'ت')
+    .replace(/u/g, 'و')
+    .replace(/v/g, 'و')
+    .replace(/w/g, 'و')
+    .replace(/x/g, 'کس')
+    .replace(/y/g, 'ی')
+    .replace(/z/g, 'ز');
+}
 
 export function romanToUrduForSlip(text?: string): string {
   const raw = (text || '').trim();
@@ -69,7 +174,7 @@ export function romanToUrduForSlip(text?: string): string {
   if (ROMAN_TO_URDU_WORDS[lower]) return ROMAN_TO_URDU_WORDS[lower];
   return raw
     .split(/\s+/)
-    .map((w) => ROMAN_TO_URDU_WORDS[w.toLowerCase()] || w)
+    .map((w) => transliterateWordToUrdu(w))
     .join(' ');
 }
 
@@ -104,10 +209,13 @@ function generateUrduMandiTemplateHTML(params: {
   notes?: string;
 }): string {
   const { shop, settings } = params;
-  const bizTitle = escapeHtml(shop.businessName || 'کمیشن شاپ');
+  const bizTitle = escapeHtml(romanToUrduForSlip(shop.businessName || 'کمیشن شاپ'));
   const ownerTitle = escapeHtml(romanToUrduForSlip(shop.ownerName || shop.businessName || 'مالک'));
   const addr = escapeHtml(shop.address || settings.slipHeader || 'غلہ منڈی');
   const phone = escapeHtml(shop.phone || '');
+  const logoSrc = shop.logoUri || settings.slipLogoUri || '';
+  const openHrs = escapeHtml(shop.openingHours || '');
+  const emailAddr = escapeHtml(shop.email || '');
   const partyUrdu = escapeHtml(romanToUrduForSlip(params.partyName));
   const jinsUrdu = escapeHtml(romanToUrduForSlip(params.jinsName));
   const bagTypeUrdu = params.bagType === 'plastic' ? 'پلاسٹک' : 'جُوٹ';
@@ -312,14 +420,18 @@ function generateUrduMandiTemplateHTML(params: {
   <div class="pad">
     <div class="watermark"><img src="${MANDI_WHEAT_IMG}" alt="" /></div>
     <div class="top-banner">
-      <div class="biz-block">
-        <h1 class="biz-name">${bizTitle}</h1>
-        <div class="biz-sub">${escapeHtml(params.slipTitle)} · کمیشن شاپ / آڑھت</div>
-        <div class="prop-row">
-          <span><strong>پروپرائٹر:</strong> ${ownerTitle}</span>
-          ${phone ? `<span><strong>فون:</strong> <span dir="ltr">${phone}</span></span>` : ''}
+      <div style="display:flex;align-items:center;gap:12px;flex:1;">
+        ${logoSrc ? `<img src="${escapeHtml(logoSrc)}" alt="Logo" style="width:52px;height:52px;border-radius:10px;object-fit:cover;border:1.5px solid #166534;background:#fff;" />` : ''}
+        <div class="biz-block">
+          <h1 class="biz-name">${bizTitle}</h1>
+          <div class="biz-sub">${escapeHtml(params.slipTitle)} · کمیشن شاپ / آڑھت</div>
+          <div class="prop-row">
+            <span><strong>پروپرائٹر:</strong> ${ownerTitle}</span>
+            ${phone ? `<span><strong>فون:</strong> <span dir="ltr">${phone}</span></span>` : ''}
+            ${openHrs ? `<span><strong>اوقات:</strong> <span dir="ltr">${openHrs}</span></span>` : ''}
+          </div>
+          <div class="address-pill">${addr}</div>
         </div>
-        <div class="address-pill">${addr}</div>
       </div>
       <div class="corner-art" title="Commission Shop">
         <div class="emblem"><img src="${MANDI_WHEAT_IMG}" alt="Wheat" /></div>
@@ -366,7 +478,9 @@ function generateUrduMandiTemplateHTML(params: {
       </div>
 
       ${params.notes ? `<div class="footer-note">${escapeHtml(params.notes)}</div>` : ''}
-      <div class="footer-note">${escapeHtml(settings.slipFooter || 'شکریہ — تیار کردہ ویپار')}</div>
+      <div class="footer-note">
+        ${emailAddr ? `ای میل: <span dir="ltr">${emailAddr}</span> · ` : ''}${escapeHtml(settings.slipFooter || 'شکریہ — تیار کردہ ویپار')}
+      </div>
     </div>
   </div>
 </body>

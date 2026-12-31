@@ -125,8 +125,11 @@ export default function SettingsScreen() {
       if (user.logoUri) setLogoUri(user.logoUri);
       if (user.name) setOwnerName(user.name);
       if (user.email) setBusinessEmail(user.email);
+      AsyncStorage.getItem(`vyapar_opening_hours_${user.businessId || 'local_business'}`).then((v) => {
+        if (v) setOpeningHours(v);
+      }).catch(() => {});
     }
-  }, [user?.businessName, user?.phone, user?.address, user?.logoUri, user?.name, user?.email]);
+  }, [user?.businessName, user?.phone, user?.address, user?.logoUri, user?.name, user?.email, user?.businessId]);
 
   // Unsynced Counts State
   const [unsyncedCount, setUnsyncedCount] = useState({ products: 0, invoices: 0, expenses: 0 });
@@ -241,6 +244,10 @@ export default function SettingsScreen() {
         phone.trim(),
         address.trim(),
         logoUri.trim()
+      );
+      await AsyncStorage.setItem(
+        `vyapar_opening_hours_${user?.businessId || 'local_business'}`,
+        openingHours.trim()
       );
       setUpdateSuccess(true);
       setTimeout(() => setUpdateSuccess(false), 3000); // Reset indicator
@@ -443,13 +450,15 @@ export default function SettingsScreen() {
               style={styles.addressInput}
             />
 
-            <NeumorphicInputMocked
-              label="Business Description"
-              value={businessDesc}
-              onChangeText={setBusinessDesc}
-              placeholder="Describe your business, services, products..."
-              multiline
-            />
+            {categoryId !== 'commission_shop' && (
+              <NeumorphicInputMocked
+                label="Business Description"
+                value={businessDesc}
+                onChangeText={setBusinessDesc}
+                placeholder="Describe your business, services, products..."
+                multiline
+              />
+            )}
 
             <NeumorphicInputMocked
               label="Opening Hours"
@@ -458,47 +467,51 @@ export default function SettingsScreen() {
               placeholder="e.g. Mon-Sat: 9:00 AM - 10:00 PM"
             />
 
-            <NeumorphicInputMocked
-              label="Tax Information (NTN / GST Number)"
-              value={taxInfo}
-              onChangeText={setTaxInfo}
-              placeholder="e.g. NTN: 1234567-8"
-            />
+            {categoryId !== 'commission_shop' && (
+              <>
+                <NeumorphicInputMocked
+                  label="Tax Information (NTN / GST Number)"
+                  value={taxInfo}
+                  onChangeText={setTaxInfo}
+                  placeholder="e.g. NTN: 1234567-8"
+                />
 
-            <NeumorphicInputMocked
-              label="Currency Code"
-              value={currency}
-              onChangeText={setCurrency}
-              placeholder="e.g. PKR"
-            />
+                <NeumorphicInputMocked
+                  label="Currency Code"
+                  value={currency}
+                  onChangeText={setCurrency}
+                  placeholder="e.g. PKR"
+                />
 
-            <NeumorphicInputMocked
-              label="Language Code"
-              value={language}
-              onChangeText={setLanguage}
-              placeholder="e.g. English / Urdu"
-            />
+                <NeumorphicInputMocked
+                  label="Language Code"
+                  value={language}
+                  onChangeText={setLanguage}
+                  placeholder="e.g. English / Urdu"
+                />
 
-            <NeumorphicInputMocked
-              label="Time Zone"
-              value={timeZone}
-              onChangeText={setTimeZone}
-              placeholder="e.g. GMT+5 (Asia/Karachi)"
-            />
+                <NeumorphicInputMocked
+                  label="Time Zone"
+                  value={timeZone}
+                  onChangeText={setTimeZone}
+                  placeholder="e.g. GMT+5 (Asia/Karachi)"
+                />
 
-            <NeumorphicInputMocked
-              label="Website URL"
-              value={website}
-              onChangeText={setWebsite}
-              placeholder="e.g. https://mybusiness.pk"
-            />
+                <NeumorphicInputMocked
+                  label="Website URL"
+                  value={website}
+                  onChangeText={setWebsite}
+                  placeholder="e.g. https://mybusiness.pk"
+                />
 
-            <NeumorphicInputMocked
-              label="Social Media Links (Comma separated)"
-              value={socialLinks}
-              onChangeText={setSocialLinks}
-              placeholder="e.g. facebook.com/mybiz, instagram.com/mybiz"
-            />
+                <NeumorphicInputMocked
+                  label="Social Media Links (Comma separated)"
+                  value={socialLinks}
+                  onChangeText={setSocialLinks}
+                  placeholder="e.g. facebook.com/mybiz, instagram.com/mybiz"
+                />
+              </>
+            )}
 
             <Button
               title={updating ? 'Updating...' : updateSuccess ? 'Settings Saved Successfully!' : 'Save Business Settings'}

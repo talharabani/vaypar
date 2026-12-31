@@ -1,4 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -61,6 +62,15 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
   const [pendingTarget, setPendingTarget] = useState<'web' | 'app'>('web');
 
   const isCommissionShop = user?.businessCategory === 'commission_shop' || Boolean((invoice as any)?.mandiDetails);
+  const [openingHours, setOpeningHours] = useState('');
+
+  useEffect(() => {
+    if (visible && user?.businessId) {
+      AsyncStorage.getItem(`vyapar_opening_hours_${user.businessId}`).then((v) => {
+        if (v) setOpeningHours(v);
+      }).catch(() => {});
+    }
+  }, [visible, user?.businessId]);
 
   const urduParchiHtml = useMemo(() => {
     if (!isCommissionShop || !invoice || !user) return '';
@@ -70,11 +80,14 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
         ownerName: user?.name,
         phone: user?.phone,
         address: user?.address,
+        logoUri: user?.logoUri,
+        email: user?.email,
+        openingHours,
       },
       invoice,
       items
     );
-  }, [isCommissionShop, invoice, items, user]);
+  }, [isCommissionShop, invoice, items, user, openingHours]);
 
   // Generate Receipt Plain Text Layout
   const receiptData = useMemo(() => {
