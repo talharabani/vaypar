@@ -1445,20 +1445,6 @@ export default function BillsScreen() {
           </Text>
         </TouchableOpacity>
 
-        {categoryId === 'commission_shop' && (
-          <TouchableOpacity
-            style={styles.tab}
-            onPress={() => router.push('/commission' as any)}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Ionicons name="document-text-outline" size={14} color={theme.primary} />
-              <Text style={[styles.tabText, { color: theme.primary }]}>
-                Parchi / Sale
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
-
         {/* Customer Directory: Full Screen Tab */}
         <TouchableOpacity 
           style={[styles.tab, activeTab === 'customers' && { borderBottomColor: theme.primary }]}
