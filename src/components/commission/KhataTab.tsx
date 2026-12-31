@@ -320,18 +320,26 @@ export function KhataTab({
     const raw = (e.description || '').trim();
     if (e.productName && raw.toLowerCase().startsWith('stock purchase')) {
       const slipMatch = raw.match(/IN-\d+/i);
-      return `${slipMatch ? slipMatch[0] + ' · ' : 'Stock · '}${e.productName}${e.gradeName ? ` (${e.gradeName})` : ''}`;
+      return `${e.productName}${e.gradeName ? ` (${e.gradeName})` : ''}${slipMatch ? ` · ${slipMatch[0]}` : ''}`;
     }
     if (raw.toLowerCase().startsWith('payment paid')) {
       const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
-      return slipMatch ? `Cash Paid (${slipMatch[0]})` : 'Cash Paid';
+      const linked = slipMatch
+        ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
+        : null;
+      if (linked) return `${linked.productName} · نقد ادائیگی (${slipMatch![0]})`;
+      return slipMatch ? `نقد ادائیگی (${slipMatch[0]})` : 'نقد ادائیگی (Cash Paid)';
     }
     if (raw.toLowerCase().startsWith('payment received')) {
       const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
-      return slipMatch ? `Cash Received (${slipMatch[0]})` : 'Cash Received';
+      const linked = slipMatch
+        ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
+        : null;
+      if (linked) return `${linked.productName} · نقد وصولی (${slipMatch![0]})`;
+      return slipMatch ? `نقد وصولی (${slipMatch[0]})` : 'نقد وصولی (Cash Received)';
     }
     if (raw.toLowerCase().includes('advance') || e.entryType === 'advance') {
-      return 'Peshgi / Advance (پیشگی)';
+      return 'پیشگی / ایڈوانس (Peshgi)';
     }
     // Trim long parenthetical math if already shown in weight/amount columns
     return raw.replace(/\s*\([^)]*Paid Rs[^)]*\)/i, '').trim();
@@ -689,11 +697,11 @@ export function KhataTab({
               <View>
                 <View style={[styles.tableHeader, { borderBottomColor: theme.border, backgroundColor: theme.background }]}>
                   <Text style={[styles.th, { flex: 1.1, color: theme.textSecondary }]}>Date / Slip</Text>
-                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Item / Particulars</Text>
-                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Qty / Weight</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam (Debit)</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama (Credit)</Text>
-                  <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance</Text>
+                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Jins / Name (نام و جنس)</Text>
+                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Weight (وزن)</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam (نام)</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama (جمع)</Text>
+                  <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance (بقایا)</Text>
                   <Text style={[styles.th, { flex: 0.7, textAlign: 'right', color: theme.textSecondary }]}>Action</Text>
                 </View>
                 {entries.slice().reverse().map((e) => (
@@ -717,7 +725,7 @@ export function KhataTab({
                           <Text style={{ fontSize: 11, color: theme.textSecondary }}>@ {formatPaisa(e.ratePaisa)}/{e.rateUnit === 'maund' ? 'Man' : 'Kg'}</Text>
                         </View>
                       ) : (
-                        <Text style={{ fontSize: 12, color: theme.textMuted }}>{e.entryType === 'advance' ? 'Peshgi' : 'Payment'}</Text>
+                        <Text style={{ fontSize: 12, color: theme.textMuted }}>-</Text>
                       )}
                     </View>
                     <Text style={{ flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '800', color: e.debitPaisa > 0 ? theme.danger : theme.textMuted }}>
@@ -727,7 +735,13 @@ export function KhataTab({
                       {e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}
                     </Text>
                     <View style={{ flex: 1.2, alignItems: 'flex-end' }}>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: theme.text }}>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '800',
+                          color: e.runningBalancePaisa > 0 ? theme.success : e.runningBalancePaisa < 0 ? theme.danger : theme.textMuted,
+                        }}
+                      >
                         {formatPaisa(Math.abs(e.runningBalancePaisa))}
                       </Text>
                       <Text style={{ fontSize: 10, fontWeight: '700', color: e.runningBalancePaisa > 0 ? theme.success : e.runningBalancePaisa < 0 ? theme.danger : theme.textMuted }}>
