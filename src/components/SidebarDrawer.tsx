@@ -127,7 +127,6 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
           { label: 'POS', icon: 'receipt-outline', route: '/bills' },
-          { label: 'Parchi / Sale', icon: 'document-text-outline', route: '/commission' },
           { label: 'Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
           { label: 'Inventory', icon: 'layers-outline', route: '/products' },
           { label: 'Khata', icon: 'book-outline', route: '/commission/khata' },
