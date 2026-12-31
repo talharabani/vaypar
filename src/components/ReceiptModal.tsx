@@ -301,7 +301,13 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <Card style={[styles.container, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+        <Card
+          style={[
+            styles.container,
+            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+            isCommissionShop && Platform.OS === 'web' && { maxWidth: 980, width: '96%', height: '94vh', maxHeight: '94vh' },
+          ]}
+        >
           
           {/* Header */}
           <View style={styles.header}>
@@ -326,6 +332,44 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
             </TouchableOpacity>
           </View>
 
+          {isCommissionShop && Platform.OS === 'web' && urduParchiHtml ? (
+            <View style={{ flex: 1, gap: 12 }}>
+              <View style={{ flex: 1, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: theme.border, backgroundColor: '#F3F4F6' }}>
+                <iframe
+                  title="Urdu Parchi Preview"
+                  srcDoc={urduParchiHtml}
+                  style={{ width: '100%', height: '100%', border: 'none' } as any}
+                />
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                <Button
+                  title="Print Slip"
+                  variant="primary"
+                  size="medium"
+                  loading={isDirectPrinting}
+                  onPress={handlePrintThermalSlip}
+                  style={{ flex: 1.2 }}
+                  icon={<Ionicons name="print" size={16} color="#FFFFFF" />}
+                />
+                <Button
+                  title="WhatsApp"
+                  variant="secondary"
+                  size="medium"
+                  icon={<Ionicons name="logo-whatsapp" size={18} color="#25D366" />}
+                  onPress={() => handleWhatsAppRedirection(undefined, 'web')}
+                  style={{ flex: 1, borderColor: '#25D36660', backgroundColor: '#25D36615' }}
+                />
+                <Button
+                  title="Export"
+                  variant="outline"
+                  size="medium"
+                  icon={<Ionicons name="share-outline" size={16} color={theme.primary} />}
+                  onPress={handleSharePDF}
+                  style={{ flex: 0.8 }}
+                />
+              </View>
+            </View>
+          ) : (
           <ScrollView 
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.layoutBody}
@@ -481,6 +525,7 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
 
             </View>
           </ScrollView>
+          )}
 
         </Card>
       </View>
