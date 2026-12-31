@@ -542,7 +542,9 @@ export function generateFarmerSettlementSlipHTML(
 export function generatePaymentSlipHTML(
   shop: ShopPrintInfo,
   settings: CommissionSettings,
-  payment: CommissionPayment
+  payment: CommissionPayment,
+  party?: CommissionParty,
+  entries: CommissionLedgerEntry[] = []
 ): string {
   const dirLabel =
     payment.direction === 'received'
@@ -596,6 +598,10 @@ export function generatePaymentSlipHTML(
     .total-strip { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; background: #ECFDF5; border: 2px solid #166534; border-radius: 8px; overflow: hidden; }
     .total-badge { background: #166534; color: #FFFFFF; padding: 10px 20px; font-size: 15px; font-weight: 800; }
     .total-val { padding: 10px 20px; font-size: 19px; font-weight: 900; color: #14532D; direction: ltr; }
+    .rem-strip { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; background: ${party && party.balancePaisa < 0 ? '#FEF2F2' : '#F0FDF4'}; border: 2px solid ${party && party.balancePaisa < 0 ? '#DC2626' : '#15803D'}; border-radius: 8px; overflow: hidden; }
+    .rem-badge { background: ${party && party.balancePaisa < 0 ? '#DC2626' : '#15803D'}; color: #FFFFFF; padding: 8px 18px; font-size: 14px; font-weight: 800; }
+    .rem-val { padding: 8px 18px; font-size: 17px; font-weight: 900; color: ${party && party.balancePaisa < 0 ? '#991B1B' : '#14532D'}; direction: ltr; }
+    .stmt-title { margin-top: 16px; margin-bottom: 6px; font-size: 14px; font-weight: 800; color: #14532D; }
     .footer-note { margin-top: 12px; font-size: 11.5px; color: #6B7280; text-align: center; border-top: 1px dashed #D1D5DB; padding-top: 8px; }
     @media print { body { background: #FFFFFF; padding: 0; } .pad { border: 1.5px solid #166534; box-shadow: none; } }
   </style>
@@ -636,6 +642,34 @@ export function generatePaymentSlipHTML(
         <div class="total-badge">${escapeHtml(dirLabel)}</div>
         <div class="total-val">${formatPaisa(payment.amountPaisa)}</div>
       </div>
+      ${party ? `
+      <div class="rem-strip">
+        <div class="rem-badge">موجودہ باقی کھاتہ</div>
+        <div class="rem-val">${formatPaisa(Math.abs(party.balancePaisa))} (${party.balancePaisa > 0 ? 'لینا' : party.balancePaisa < 0 ? 'دینا' : 'صاف'})</div>
+      </div>` : ''}
+      ${entries.length > 0 ? `
+      <div class="stmt-title">کھاتہ اسٹیٹمنٹ (حالیہ تفصیل)</div>
+      <table>
+        <thead>
+          <tr>
+            <th>تاریخ</th>
+            <th>تفصیل</th>
+            <th class="val-col">نام (بل/دیے)</th>
+            <th class="val-col">جمع (وصول)</th>
+            <th class="val-col">بقایا</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${entries.slice(-8).map((e) => `
+            <tr>
+              <td dir="ltr">${escapeHtml(e.entryDate)}</td>
+              <td>${escapeHtml(e.productName ? romanToUrduForSlip(e.productName) : e.description)}</td>
+              <td class="val-col" style="color:#B91C1C;">${e.debitPaisa > 0 ? formatPaisa(e.debitPaisa) : '-'}</td>
+              <td class="val-col" style="color:#15803D;">${e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}</td>
+              <td class="val-col">${formatPaisa(Math.abs(e.runningBalancePaisa))} ${e.runningBalancePaisa > 0 ? 'لینا' : e.runningBalancePaisa < 0 ? 'دینا' : ''}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>` : ''}
       ${settings.slipFooter ? `<div class="footer-note">${escapeHtml(settings.slipFooter)}</div>` : ''}
     </div>
   </div>

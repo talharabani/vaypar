@@ -316,27 +316,44 @@ export function KhataTab({
     }
   };
 
+  const extractOrderRef = (e: CommissionLedgerEntry) => {
+    const m = (e.description || '').match(/(ORD-\d{4}-\d+|IN-\d+|SL-\d+|PM-\d+)/i);
+    return m ? m[1].toUpperCase() : e.entryNumber;
+  };
+
+  const extractWeightFromDesc = (e: CommissionLedgerEntry) => {
+    const m = (e.description || '').match(/\(([^)]*(?:Man|Maund|Kg|kg)[^)]*)\)\s*$/i);
+    return m ? m[1].trim() : '';
+  };
+
   const formatShortDesc = (e: CommissionLedgerEntry) => {
     const raw = (e.description || '').trim();
     if (e.productName && raw.toLowerCase().startsWith('stock purchase')) {
-      const slipMatch = raw.match(/IN-\d+/i);
-      return `${e.productName}${e.gradeName ? ` (${e.gradeName})` : ''}${slipMatch ? ` · ${slipMatch[0]}` : ''}`;
+      return `${e.productName}${e.gradeName ? ` (${e.gradeName})` : ''}`;
+    }
+    if (raw.toLowerCase().startsWith('credit slip')) {
+      // Strip "Credit Slip ORD-2026-0010 — " and trailing "(10 Man)" / "(54321 Kg)" and any "/ اردو"
+      return raw
+        .replace(/^credit\s+slip\s+[A-Z0-9-]+\s*[—–-]\s*/i, '')
+        .replace(/\s*\([^)]*(?:Man|Maund|Kg|kg)[^)]*\)\s*$/i, '')
+        .replace(/\s*\/\s*[\u0600-\u06FF]+/g, '')
+        .trim();
     }
     if (raw.toLowerCase().startsWith('payment paid')) {
       const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
       const linked = slipMatch
         ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
         : null;
-      if (linked) return `${linked.productName} · Cash Paid (${slipMatch![0]})`;
-      return slipMatch ? `Cash Paid (${slipMatch[0]})` : 'Cash Paid';
+      if (linked) return `${linked.productName} · Cash Paid`;
+      return 'Cash Paid';
     }
     if (raw.toLowerCase().startsWith('payment received')) {
       const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
       const linked = slipMatch
         ? entries.find((x) => x.productName && x.description.includes(slipMatch[0]))
         : null;
-      if (linked) return `${linked.productName} · Cash Received (${slipMatch![0]})`;
-      return slipMatch ? `Cash Received (${slipMatch[0]})` : 'Cash Received';
+      if (linked) return `${linked.productName} · Cash Received`;
+      return 'Cash Received';
     }
     if (raw.toLowerCase().includes('advance') || e.entryType === 'advance') {
       return 'Peshgi / Advance';
@@ -681,21 +698,23 @@ export function KhataTab({
             ) : isDesktop ? (
               <View>
                 <View style={[styles.tableHeader, { borderBottomColor: theme.border, backgroundColor: theme.background }]}>
-                  <Text style={[styles.th, { flex: 1.1, color: theme.textSecondary }]}>Date / Slip</Text>
-                  <Text style={[styles.th, { flex: 2.2, color: theme.textSecondary }]}>Jins / Name</Text>
+                  <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Date / Order #</Text>
+                  <Text style={[styles.th, { flex: 2.1, color: theme.textSecondary }]}>Jins / Name</Text>
                   <Text style={[styles.th, { flex: 1.2, color: theme.textSecondary }]}>Weight</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Naam</Text>
-                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Jama</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Bill / Diya</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right', color: theme.textSecondary }]}>Wasool / Jama</Text>
                   <Text style={[styles.th, { flex: 1.2, textAlign: 'right', color: theme.textSecondary }]}>Balance</Text>
                   <Text style={[styles.th, { flex: 0.7, textAlign: 'right', color: theme.textSecondary }]}>Action</Text>
                 </View>
-                {entries.slice().reverse().map((e) => (
+                {entries.slice().reverse().map((e) => {
+                  const weightLabel = e.weightGrams > 0 ? formatShortWeight(e) : extractWeightFromDesc(e);
+                  return (
                   <View key={e.id} style={[styles.tableRow, { borderBottomColor: theme.border }]}>
-                    <View style={{ flex: 1.1 }}>
+                    <View style={{ flex: 1.2 }}>
                       <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{e.entryDate}</Text>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{e.entryNumber}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{extractOrderRef(e)}</Text>
                     </View>
-                    <View style={{ flex: 2.2, paddingRight: 8 }}>
+                    <View style={{ flex: 2.1, paddingRight: 8 }}>
                       <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{formatShortDesc(e)}</Text>
                       {e.reversedAt ? (
                         <Text style={{ fontSize: 11, color: theme.danger, marginTop: 2 }}>
@@ -706,9 +725,11 @@ export function KhataTab({
                     <View style={{ flex: 1.2 }}>
                       {e.weightGrams > 0 ? (
                         <View>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{formatShortWeight(e)}</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{weightLabel}</Text>
                           <Text style={{ fontSize: 11, color: theme.textSecondary }}>@ {formatPaisa(e.ratePaisa)}/{e.rateUnit === 'maund' ? 'Man' : 'Kg'}</Text>
                         </View>
+                      ) : weightLabel ? (
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{weightLabel}</Text>
                       ) : (
                         <Text style={{ fontSize: 12, color: theme.textMuted }}>-</Text>
                       )}
@@ -746,7 +767,8 @@ export function KhataTab({
                       )}
                     </View>
                   </View>
-                ))}
+                  );
+                })}
               </View>
             ) : (
               entries.slice().reverse().map((e) => (

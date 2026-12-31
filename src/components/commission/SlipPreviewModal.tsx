@@ -3,7 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
-import type { CommissionPayment, CommissionSale, CommissionSaleCharge, CommissionSettings } from '../../services/commissionDb';
+import type {
+  CommissionLedgerEntry,
+  CommissionParty,
+  CommissionPayment,
+  CommissionSale,
+  CommissionSaleCharge,
+  CommissionSettings,
+} from '../../services/commissionDb';
 import { formatPaisa, formatWeight } from '../../services/commissionMath';
 import {
   generateAarhatThermalSlipText,
@@ -39,12 +46,16 @@ export function SlipPreviewModal({
   const [sale, setSale] = useState<CommissionSale | null>(null);
   const [charges, setCharges] = useState<CommissionSaleCharge[]>([]);
   const [payment, setPayment] = useState<CommissionPayment | null>(null);
+  const [party, setParty] = useState<CommissionParty | null>(null);
+  const [partyEntries, setPartyEntries] = useState<CommissionLedgerEntry[]>([]);
   const [copyType, setCopyType] = useState<'buyer' | 'farmer'>('buyer');
 
   useEffect(() => {
     if (!visible) return;
     setSale(null);
     setPayment(null);
+    setParty(null);
+    setPartyEntries([]);
     setCopyType('buyer');
 
     (async () => {
@@ -56,8 +67,18 @@ export function SlipPreviewModal({
         setSale(salesList.find((s) => s.id === saleId) || null);
         setCharges(chList);
       } else if (paymentId) {
-        const pmts = await commissionDb.getPayments(businessId, 200);
-        setPayment(pmts.find((p) => p.id === paymentId) || null);
+        const [pmts, partiesList] = await Promise.all([
+          commissionDb.getPayments(businessId, 200),
+          commissionDb.getParties(businessId),
+        ]);
+        const foundPmt = pmts.find((p) => p.id === paymentId) || null;
+        setPayment(foundPmt);
+        if (foundPmt) {
+          const foundParty = partiesList.find((pt) => pt.id === foundPmt.partyId) || null;
+          setParty(foundParty);
+          const led = await commissionDb.getLedgerEntries(businessId, { partyId: foundPmt.partyId });
+          setPartyEntries(led);
+        }
       }
     })();
   }, [visible, businessId, saleId, paymentId]);
@@ -71,7 +92,7 @@ export function SlipPreviewModal({
         : generateBuyerSaleSlipHTML(shop, settings, sale, charges);
     }
     if (payment) {
-      return generatePaymentSlipHTML(shop, settings, payment);
+      return generatePaymentSlipHTML(shop, settings, payment, party || undefined, partyEntries);
     }
     return '';
   };
@@ -95,10 +116,17 @@ export function SlipPreviewModal({
     const html = getHtml();
     if (!html) return;
     const filename = sale ? `${sale.slipNumber}_${copyType}` : payment ? payment.slipNumber : 'slip';
+    const remBal = party
+      ? party.balancePaisa > 0
+        ? `${formatPaisa(party.balancePaisa)} Lena`
+        : party.balancePaisa < 0
+          ? `${formatPaisa(Math.abs(party.balancePaisa))} Dena`
+          : 'Rs 0 Settled'
+      : '';
     const summary = sale
       ? `${shop.businessName} - Slip ${sale.slipNumber}: ${sale.productName} ${formatWeight(sale.weightGrams, sale.maundKgSnapshot)}, Total ${formatPaisa(copyType === 'buyer' ? sale.buyerTotalPaisa : sale.farmerNetPaisa)}`
-      : `Payment ${payment?.slipNumber}: ${formatPaisa(payment?.amountPaisa || 0)}`;
-    await shareOrDownloadPdf(html, filename, '', summary);
+      : `${shop.businessName} - Payment ${payment?.slipNumber} (${payment?.partyName}): ${formatPaisa(payment?.amountPaisa || 0)} ${payment?.direction === 'received' ? 'Received' : 'Paid'}${remBal ? ` | Remaining Khata: ${remBal}` : ''}`;
+    await shareOrDownloadPdf(html, filename, party?.phone || '', summary);
   };
 
   return (
@@ -177,15 +205,66 @@ export function SlipPreviewModal({
                 </Text>
               </View>
             ) : payment ? (
-              <View style={{ gap: 6 }}>
-                <Text style={{ fontWeight: '800', fontSize: 15, color: theme.text }}>{shop.businessName}</Text>
-                <Text style={{ fontSize: 13, color: theme.text }}>Party: {payment.partyName}</Text>
-                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                  {payment.paymentDate} · {payment.direction.toUpperCase()} · {payment.paymentMethod.toUpperCase()}
-                </Text>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: theme.primary }}>
-                  Amount: {formatPaisa(payment.amountPaisa)}
-                </Text>
+              <View style={{ gap: 12 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 10 }}>
+                  <View>
+                    <Text style={{ fontWeight: '800', fontSize: 16, color: theme.text }}>{shop.businessName}</Text>
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      {payment.partyName} {party?.accountNumber ? `(${party.accountNumber})` : ''} {party?.phone ? `· ${party.phone}` : ''}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: theme.accent }}>{payment.slipNumber}</Text>
+                    <Text style={{ fontSize: 11, color: theme.textSecondary }}>{payment.paymentDate} · {payment.paymentMethod.toUpperCase()}</Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160, backgroundColor: theme.backgroundElement, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 12 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>
+                      {payment.direction === 'received' ? 'CASH RECEIVED' : payment.direction === 'advance_peshgi' ? 'PESHGI / ADVANCE' : 'CASH PAID'}
+                    </Text>
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: theme.primary, marginTop: 4 }}>
+                      {formatPaisa(payment.amountPaisa)}
+                    </Text>
+                  </View>
+                  {party && (
+                    <View style={{ flex: 1, minWidth: 160, backgroundColor: theme.backgroundElement, borderColor: party.balancePaisa > 0 ? theme.success : party.balancePaisa < 0 ? theme.danger : theme.border, borderWidth: 1.5, borderRadius: 10, padding: 12 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>REMAINING KHATA BALANCE</Text>
+                      <Text style={{ fontSize: 18, fontWeight: '800', color: party.balancePaisa > 0 ? theme.success : party.balancePaisa < 0 ? theme.danger : theme.text, marginTop: 4 }}>
+                        {formatPaisa(Math.abs(party.balancePaisa))} {party.balancePaisa > 0 ? 'Lena' : party.balancePaisa < 0 ? 'Dena' : 'Settled'}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {partyEntries.length > 0 && (
+                  <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 10 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: theme.text, marginBottom: 6 }}>
+                      Recent Khata Statement ({partyEntries.length})
+                    </Text>
+                    {partyEntries.slice(-6).reverse().map((e) => (
+                      <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }} numberOfLines={1}>
+                            {e.description}
+                          </Text>
+                          <Text style={{ fontSize: 10, color: theme.textSecondary }}>
+                            {e.entryDate} · {e.entryNumber}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: e.debitPaisa > 0 ? theme.danger : theme.success }}>
+                            {e.debitPaisa > 0 ? `+${formatPaisa(e.debitPaisa)}` : `-${formatPaisa(e.creditPaisa)}`}
+                          </Text>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: e.runningBalancePaisa > 0 ? theme.success : e.runningBalancePaisa < 0 ? theme.danger : theme.textMuted }}>
+                            Bal: {formatPaisa(Math.abs(e.runningBalancePaisa))} {e.runningBalancePaisa > 0 ? 'Lena' : e.runningBalancePaisa < 0 ? 'Dena' : ''}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             ) : null}
           </ScrollView>
