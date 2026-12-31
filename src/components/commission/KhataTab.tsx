@@ -63,6 +63,7 @@ export function KhataTab({
   const [parties, setParties] = useState<CommissionParty[]>([]);
   const [searchQuery, setSearchQuery] = useState(initialPartyQuery || '');
   const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
+  const [balanceFilter, setBalanceFilter] = useState<'all' | 'lena' | 'dena'>('all');
   const [unpaidOnly, setUnpaidOnly] = useState(false);
 
   // Selected party detail
@@ -187,20 +188,36 @@ export function KhataTab({
   const khataTotals = useMemo(() => {
     let totalLenaPaisa = 0;
     let totalDenaPaisa = 0;
+    let lenaCount = 0;
+    let denaCount = 0;
     for (const p of parties) {
-      if (p.balancePaisa > 0) totalLenaPaisa += p.balancePaisa;
-      else if (p.balancePaisa < 0) totalDenaPaisa += Math.abs(p.balancePaisa);
+      if (p.balancePaisa > 0) {
+        totalLenaPaisa += p.balancePaisa;
+        lenaCount += 1;
+      } else if (p.balancePaisa < 0) {
+        totalDenaPaisa += Math.abs(p.balancePaisa);
+        denaCount += 1;
+      }
     }
-    return { totalLenaPaisa, totalDenaPaisa };
+    return { totalLenaPaisa, totalDenaPaisa, lenaCount, denaCount };
   }, [parties]);
 
   const filteredParties = useMemo(() => {
-    return parties.filter((p) => {
+    const list = parties.filter((p) => {
       if (roleFilter !== 'all' && p.role !== roleFilter && p.role !== 'both') return false;
       if (unpaidOnly && p.balancePaisa === 0) return false;
+      if (balanceFilter === 'lena' && p.balancePaisa <= 0) return false;
+      if (balanceFilter === 'dena' && p.balancePaisa >= 0) return false;
       return true;
     });
-  }, [parties, roleFilter, unpaidOnly]);
+    if (balanceFilter === 'lena') {
+      return [...list].sort((a, b) => b.balancePaisa - a.balancePaisa);
+    }
+    if (balanceFilter === 'dena') {
+      return [...list].sort((a, b) => a.balancePaisa - b.balancePaisa);
+    }
+    return list;
+  }, [parties, roleFilter, unpaidOnly, balanceFilter]);
 
   const handleRecordPayment = async () => {
     if (!selectedParty) return;
@@ -338,24 +355,55 @@ export function KhataTab({
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       {!selectedParty ? (
         <View style={{ gap: 12 }}>
-          {/* Khata Overall Summary */}
+          {/* Khata Overall Summary (Interactive Filter Buttons) */}
           <View style={styles.summaryRow}>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => setBalanceFilter((prev) => (prev === 'lena' ? 'all' : 'lena'))}
+              style={[
+                styles.summaryCard,
+                balanceFilter === 'lena' && { borderColor: theme.success, borderWidth: 2, backgroundColor: theme.success + '0D' },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL RECEIVABLES (LENA)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(khataTotals.totalLenaPaisa)}
               </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.success, marginTop: 3 }}>
+                {khataTotals.lenaCount} لوگ · {balanceFilter === 'lena' ? 'Showing Lena ✓' : 'Tap to view'}
+              </Text>
             </Card>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => setBalanceFilter((prev) => (prev === 'dena' ? 'all' : 'dena'))}
+              style={[
+                styles.summaryCard,
+                balanceFilter === 'dena' && { borderColor: theme.danger, borderWidth: 2, backgroundColor: theme.danger + '0D' },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>TOTAL PAYABLES (DENA)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(khataTotals.totalDenaPaisa)}
               </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.danger, marginTop: 3 }}>
+                {khataTotals.denaCount} لوگ · {balanceFilter === 'dena' ? 'Showing Dena ✓' : 'Tap to view'}
+              </Text>
             </Card>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => {
+                setBalanceFilter('all');
+                setRoleFilter('all');
+                setUnpaidOnly(false);
+              }}
+              style={[
+                styles.summaryCard,
+                balanceFilter === 'all' && roleFilter === 'all' && !unpaidOnly && { borderColor: theme.primary, borderWidth: 2 },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>ACTIVE ACCOUNTS</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.text, marginTop: 4 }}>
                 {parties.length}
+              </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textSecondary, marginTop: 3 }}>
+                {balanceFilter === 'all' ? 'Showing All ✓' : 'Tap to show all'}
               </Text>
             </Card>
           </View>
@@ -541,21 +589,41 @@ export function KhataTab({
             </View>
           </Card>
 
-          {/* Personalized Account Summary */}
+          {/* Personalized Account Summary (Interactive Filter Buttons) */}
           <View style={styles.summaryRow}>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => setEntryTypeFilter((prev) => (prev === 'payment' ? 'all' : 'payment'))}
+              style={[
+                styles.summaryCard,
+                entryTypeFilter === 'payment' && { borderColor: theme.danger, borderWidth: 2 },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM / CASH & PESHGI (نام)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalDebitPaisa)}
               </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to filter payments</Text>
             </Card>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => setEntryTypeFilter((prev) => (prev === 'settlement' ? 'all' : 'settlement'))}
+              style={[
+                styles.summaryCard,
+                entryTypeFilter === 'settlement' && { borderColor: theme.success, borderWidth: 2 },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA / MAAL & WASOOLI (جمع)</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalCreditPaisa)}
               </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to filter stock/maal</Text>
             </Card>
-            <Card style={styles.summaryCard}>
+            <Card
+              onPress={() => setEntryTypeFilter('all')}
+              style={[
+                styles.summaryCard,
+                entryTypeFilter === 'all' && { borderColor: theme.primary, borderWidth: 2 },
+              ]}
+            >
               <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NET KHATA BALANCE (صافی کھاتہ)</Text>
               <Text
                 style={{
@@ -567,6 +635,7 @@ export function KhataTab({
               >
                 {formatBalanceLabel(selectedParty.balancePaisa)}
               </Text>
+              <Text style={{ fontSize: 10, fontWeight: '700', color: theme.textMuted, marginTop: 2 }}>Tap to show all</Text>
             </Card>
           </View>
 
