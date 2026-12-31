@@ -298,7 +298,7 @@ export function LotsAndProductsTab({
 
       // Sync purchased stock into Products / Inventory catalog (sqlite.products)
       try {
-        const addedKg = Number((calc.baqayaGrams / 1000).toFixed(2));
+        const addedKg = Math.round(calc.baqayaGrams / 1000);
         const rateRs = Math.round(ratePaisa / 100);
         const existingDbProd = dbProducts.find(
           (p) => p.name.trim().toLowerCase() === product.name.trim().toLowerCase()
@@ -308,7 +308,7 @@ export function LotsAndProductsTab({
             existingDbProd.id,
             existingDbProd.name,
             existingDbProd.price > 0 ? existingDbProd.price : rateRs,
-            Number(((existingDbProd.quantity || 0) + addedKg).toFixed(2)),
+            Math.round((existingDbProd.quantity || 0) + addedKg),
             existingDbProd.category || 'Grain',
             existingDbProd.lowStockThreshold ?? 5,
             rateRs > 0 ? rateRs : (existingDbProd.purchasePrice ?? undefined),

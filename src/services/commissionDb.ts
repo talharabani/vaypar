@@ -924,24 +924,24 @@ export async function getParties(businessId: string, roleFilter?: PartyRole): Pr
   const db = await getDB();
   if (roleFilter === 'buyer') {
     return db.getAllAsync<CommissionParty>(
-      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('buyer', 'both') ORDER BY lastUpdated DESC, createdAt DESC`,
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('buyer', 'both') ORDER BY lastUpdated DESC, id DESC`,
       [businessId]
     );
   }
   if (roleFilter === 'farmer') {
     return db.getAllAsync<CommissionParty>(
-      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('farmer', 'both') ORDER BY lastUpdated DESC, createdAt DESC`,
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('farmer', 'both') ORDER BY lastUpdated DESC, id DESC`,
       [businessId]
     );
   }
   if (roleFilter === 'aarhti') {
     return db.getAllAsync<CommissionParty>(
-      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('aarhti', 'both') ORDER BY lastUpdated DESC, createdAt DESC`,
+      `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 AND role IN ('aarhti', 'both') ORDER BY lastUpdated DESC, id DESC`,
       [businessId]
     );
   }
   return db.getAllAsync<CommissionParty>(
-    `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 ORDER BY lastUpdated DESC, createdAt DESC`,
+    `SELECT * FROM commission_parties WHERE businessId = ? AND active = 1 ORDER BY lastUpdated DESC, id DESC`,
     [businessId]
   );
 }
@@ -954,7 +954,7 @@ export async function searchParties(businessId: string, query: string): Promise<
     `SELECT * FROM commission_parties
      WHERE businessId = ? AND active = 1
        AND (name LIKE ? OR phone LIKE ? OR accountNumber LIKE ? OR village LIKE ?)
-     ORDER BY lastUpdated DESC, createdAt DESC`,
+     ORDER BY lastUpdated DESC, id DESC`,
     [businessId, q, q, q, q]
   );
 }
