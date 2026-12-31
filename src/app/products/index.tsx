@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -23,6 +23,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useBusinessCategory } from '../../context/BusinessContext';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../hooks/use-theme';
+import * as commissionDb from '../../services/commissionDb';
+import { toPaisa } from '../../services/commissionMath';
 import type { Product } from '../../services/sqlite';
 
 export default function ProductsScreen() {
@@ -64,6 +66,34 @@ export default function ProductsScreen() {
   const [restockSaving, setRestockSaving] = useState(false);
   const [restockError, setRestockError] = useState('');
 
+  // ── Commission Shop Mandi Stock Sync ──────────────────────────────────────────
+  const [commissionLots, setCommissionLots] = useState<commissionDb.CommissionLot[]>([]);
+  const [commissionMaundKg, setCommissionMaundKg] = useState(40);
+
+  const loadCommissionLots = useCallback(async () => {
+    if (!isCommissionShop || !user?.businessId) return;
+    try {
+      const [lots, sett] = await Promise.all([
+        commissionDb.getLots(user.businessId),
+        commissionDb.getCommissionSettings(user.businessId),
+      ]);
+      setCommissionLots(lots);
+      setCommissionMaundKg(sett.maundKg || 40);
+    } catch (e) {
+      console.warn('Failed to load commission lots in products:', e);
+    }
+  }, [isCommissionShop, user?.businessId]);
+
+  useEffect(() => {
+    loadCommissionLots();
+  }, [loadCommissionLots]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCommissionLots();
+    }, [loadCommissionLots])
+  );
+
   // ── Delete State ─────────────────────────────────────────────────────────────
   const [deletingProduct, setDeletingProduct] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -75,14 +105,49 @@ export default function ProductsScreen() {
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    return products.filter(p => {
+    let merged: any[] = products;
+    if (isCommissionShop) {
+      const lotMap = new Map<string, { name: string; remainingGrams: number; ratePaisa: number }>();
+      for (const lot of commissionLots) {
+        if (lot.remainingGrams <= 0) continue;
+        const key = lot.productName.trim().toLowerCase();
+        const prev = lotMap.get(key) || {
+          name: lot.productName,
+          remainingGrams: 0,
+          ratePaisa: lot.purchaseRatePaisa || 0,
+        };
+        prev.remainingGrams += lot.remainingGrams;
+        if (lot.purchaseRatePaisa > 0) prev.ratePaisa = lot.purchaseRatePaisa;
+        lotMap.set(key, prev);
+      }
+      const mandiItems = Array.from(lotMap.entries()).map(([key, info]) => {
+        const rateRs = Math.round(info.ratePaisa / 100);
+        const qtyKg = Number((info.remainingGrams / 1000).toFixed(2));
+        return {
+          id: `clot_${key}`,
+          businessId: user?.businessId || '',
+          name: info.name,
+          price: rateRs,
+          purchasePrice: rateRs,
+          quantity: qtyKg,
+          category: 'Mandi Stock',
+          lowStockThreshold: 0,
+          unit: 'kg',
+          _isMandiLot: true,
+        };
+      });
+      const mandiNames = new Set(mandiItems.map((m) => m.name.trim().toLowerCase()));
+      const nonDup = products.filter((p) => !mandiNames.has(p.name.trim().toLowerCase()));
+      merged = [...mandiItems, ...nonDup];
+    }
+    return merged.filter(p => {
       const ms = p.name.toLowerCase().includes(search.toLowerCase()) ||
         (p.category || '').toLowerCase().includes(search.toLowerCase()) ||
         (p.boxLocation || '').toLowerCase().includes(search.toLowerCase());
       const mc = selectedCategory === 'All' || p.category === selectedCategory;
       return ms && mc;
     });
-  }, [products, search, selectedCategory]);
+  }, [products, commissionLots, isCommissionShop, user?.businessId, search, selectedCategory]);
 
   // ── Modal helpers ────────────────────────────────────────────────────────────
   const resetForm = () => {
@@ -138,6 +203,35 @@ export default function ProductsScreen() {
         await addProduct(name.trim(), parsedSalePrice, parsedQty,
           category.trim() || 'General', parsedThreshold,
           parsedPurchasePrice, boxLocation.trim() || undefined, listOnStore ? 1 : 0, isCommissionShop ? unit : undefined);
+
+        if (isCommissionShop && user?.businessId && parsedQty > 0) {
+          const gramsMultiplier =
+            unit === 'maund'
+              ? commissionMaundKg * 1000
+              : unit === 'ton'
+                ? 1000 * 1000
+                : 1000;
+          const commProd = await commissionDb.upsertCommissionProduct(user.businessId, {
+            name: name.trim(),
+            category: category.trim() || 'Grain',
+            defaultGradeName: 'A',
+            ratePaisa: toPaisa(parsedPurchasePrice || parsedSalePrice),
+            rateUnit: unit === 'kg' ? 'kg' : 'maund',
+          });
+          await commissionDb.createLot(user.businessId, {
+            lotDate: new Date().toISOString().split('T')[0],
+            supplierName: 'Direct Stock',
+            productId: commProd.id,
+            productName: commProd.name,
+            gradeName: 'A',
+            ownership: 'own',
+            trackingMode: 'weight',
+            grossGrams: Math.round(parsedQty * gramsMultiplier),
+            purchaseRatePaisa: toPaisa(parsedPurchasePrice || parsedSalePrice),
+            purchaseRateUnit: unit === 'kg' ? 'kg' : 'maund',
+          });
+          loadCommissionLots();
+        }
       }
       setModalVisible(false);
     } catch (err: any) {
@@ -390,16 +484,34 @@ export default function ProductsScreen() {
               <View style={styles.rightCol}>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={() => setDetailProduct(item)}
+                  onPress={() => {
+                    if ((item as any)._isMandiLot) {
+                      router.push('/commission/lots' as any);
+                    } else {
+                      setDetailProduct(item);
+                    }
+                  }}
                   style={{ alignItems: 'flex-end', paddingBottom: 2 }}
                 >
                   <Text style={[styles.stockText, { color: isLow ? theme.danger : theme.text }]}>
-                    {item.quantity} units
+                    {(item as any)._isMandiLot ? `${Number(item.quantity).toLocaleString('en-PK')} kg` : `${item.quantity} units`}
                   </Text>
                 </TouchableOpacity>
 
                 {/* Card Quick Actions: Restock, Edit, Delete (Independent touch targets) */}
-                <View style={styles.cardActionsContainer}>
+                {(item as any)._isMandiLot ? (
+                  <View style={styles.cardActionsContainer}>
+                    <TouchableOpacity
+                      onPress={() => router.push('/commission/lots' as any)}
+                      style={[styles.cardActionBtn, { backgroundColor: theme.primary + '18', borderColor: theme.primary + '40' }]}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="cube-outline" size={13} color={theme.primary} />
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: theme.primary }}>Stock / Lots</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.cardActionsContainer}>
                   <TouchableOpacity
                     onPress={() => handleOpenRestockModal(item)}
                     style={[styles.cardActionBtn, { backgroundColor: '#10B98118', borderColor: '#10B98150' }]}
@@ -424,7 +536,8 @@ export default function ProductsScreen() {
                   >
                     <Ionicons name="trash-outline" size={13} color={theme.danger} />
                   </TouchableOpacity>
-                </View>
+                  </View>
+                )}
               </View>
             </Card>
           );
