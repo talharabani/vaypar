@@ -1472,15 +1472,6 @@ export default function BillsScreen() {
     <ScreenWrapper title="POS / Billing">
       {/* Top Tab Selector — tabs are role-gated */}
       <View style={[styles.tabBar, { backgroundColor: theme.backgroundElement }]}>
-        {tabHistory.length > 0 && (
-          <TouchableOpacity
-            style={{ justifyContent: 'center', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4 }}
-            onPress={goBackTab}
-          >
-            <Ionicons name="arrow-back" size={16} color={theme.primary} />
-            <Text style={{ fontSize: 12, fontWeight: '700', color: theme.primary }}>Back</Text>
-          </TouchableOpacity>
-        )}
         {/* History: hidden for cashiers */}
         {hasReportsAccess && (
           <TouchableOpacity 
