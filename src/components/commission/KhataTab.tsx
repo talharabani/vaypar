@@ -396,15 +396,14 @@ export function KhataTab({
             </Card>
           ) : (
             filteredParties.map((p) => (
-              <TouchableOpacity
+              <Card
                 key={p.id}
                 onPress={() => {
                   selectedPartyIdRef.current = p.id;
                   setSelectedParty(p);
                 }}
-                activeOpacity={0.8}
+                style={styles.partyRow}
               >
-                <Card style={styles.partyRow}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <Text style={{ fontSize: 15, fontWeight: '800', color: theme.text }}>
@@ -442,7 +441,6 @@ export function KhataTab({
                     </View>
                   </View>
                 </Card>
-              </TouchableOpacity>
             ))
           )}
         </View>
