@@ -1409,7 +1409,7 @@ export default function DashboardScreen() {
 
   return (
     <ScreenWrapper
-      title={`Vaypar · ${category.label}`}
+      title={categoryId === 'commission_shop' ? 'Dashboard' : `Vaypar · ${category.label}`}
       headerRight={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
 
@@ -1555,50 +1555,6 @@ export default function DashboardScreen() {
             visible={drawerVisible}
             onClose={() => setDrawerVisible(false)}
           />
-
-          {/* Quick 1-2-3-4 Flow Bar for Commission Shop */}
-          {categoryId === 'commission_shop' && (
-            <View style={{ marginBottom: 14 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                {[
-                  { step: '1', title: 'Buy Stock', sub: 'Add grain purchased from Zamindar', route: '/commission/lots', color: '#0F766E', icon: 'cube-outline' as const },
-                  { step: '2', title: 'Create Bill', sub: 'Sell stock & print parchi', route: '/bills', color: '#1D4ED8', icon: 'receipt-outline' as const },
-                  { step: '3', title: 'Khata / Peshgi', sub: 'Balances, Peshgi & Urdu parchi', route: '/commission/khata', color: '#15803D', icon: 'book-outline' as const },
-                  { step: '4', title: 'Payables (Dena)', sub: 'Pending payments to Zamindars', route: '/commission/payables', color: '#B91C1C', icon: 'cash-outline' as const },
-                ].map((q) => (
-                  <TouchableOpacity
-                    key={q.step}
-                    onPress={() => router.push(q.route as any)}
-                    activeOpacity={0.85}
-                    style={{
-                      flex: 1,
-                      minWidth: 200,
-                      backgroundColor: theme.backgroundElement,
-                      borderColor: theme.border,
-                      borderWidth: 1,
-                      borderRadius: 14,
-                      padding: 12,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 10,
-                    }}
-                  >
-                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: q.color + '18', alignItems: 'center', justifyContent: 'center' }}>
-                      <Ionicons name={q.icon} size={18} color={q.color} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }} numberOfLines={1}>
-                        {q.step}. {q.title}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 1 }} numberOfLines={1}>
-                        {q.sub}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
 
           {/* Dynamic Industry KPI Metric Cards (4 Vault Cards) */}
           <View nativeID="tour-metrics" testID="tour-metrics">
