@@ -84,13 +84,11 @@ export function LotsAndProductsTab({
   const [farmerName, setFarmerName] = useState('');
   const [farmerPhone, setFarmerPhone] = useState('');
   const [selectedFarmerId, setSelectedFarmerId] = useState('');
-  const [lotProductId, setLotProductId] = useState('');
-  const [useCustomCommodity, setUseCustomCommodity] = useState(false);
-  const [customCommodityName, setCustomCommodityName] = useState('');
-  const [customCommodityCategory, setCustomCommodityCategory] = useState('Grain');
+  const [jinsName, setJinsName] = useState('');
   const [lotGradeName, setLotGradeName] = useState(activeGrades[0]?.name || 'A');
   const [bagType, setBagType] = useState<BagType>('jute');
   const [lotBags, setLotBags] = useState('');
+  const [kaantaMaunds, setKaantaMaunds] = useState('');
   const [kaantaKg, setKaantaKg] = useState('');
   const [bardanaKg, setBardanaKg] = useState('0');
   const [bardanaManual, setBardanaManual] = useState(false);
@@ -140,26 +138,24 @@ export function LotsAndProductsTab({
     setSelectedFarmerId('');
     setFarmerName('');
     setFarmerPhone('');
-    setLotProductId(products[0]?.id || '');
-    setUseCustomCommodity(products.length === 0);
-    setCustomCommodityName('');
-    setCustomCommodityCategory('Grain');
-    setLotGradeName(products[0]?.defaultGradeName || activeGrades[0]?.name || 'A');
+    setJinsName('');
+    setLotGradeName(activeGrades[0]?.name || 'A');
     setBagType('jute');
     setLotBags('');
+    setKaantaMaunds('');
     setKaantaKg('');
     setBardanaKg('0');
     setBardanaManual(false);
     setMazdooriKg('0');
     setMazdooriManual(false);
     setKaatKg('0');
-    setPurchaseRate(products[0] ? String(Math.round(products[0].ratePaisa / 100)) : '');
+    setPurchaseRate('');
     setPaidNow('0');
     setPayMethod('cash');
     setVehicleNo('');
     setNotes('');
     setStockModalOpen(true);
-  }, [products, activeGrades]);
+  }, [activeGrades]);
 
   useEffect(() => {
     if (!initialAction) {
@@ -186,7 +182,13 @@ export function LotsAndProductsTab({
     }
   };
 
-  const kaantaGrams = Math.max(0, Math.round((parseFloat(kaantaKg || '0') || 0) * 1000));
+  const kaantaGrams = Math.max(
+    0,
+    Math.round(
+      (parseFloat(kaantaMaunds || '0') || 0) * maundKg * 1000 +
+        (parseFloat(kaantaKg || '0') || 0) * 1000
+    )
+  );
   const bardanaGrams = Math.max(0, Math.round((parseFloat(bardanaKg || '0') || 0) * 1000));
   const mazdooriGrams = Math.max(0, Math.round((parseFloat(mazdooriKg || '0') || 0) * 1000));
   const kaatGrams = Math.max(0, Math.round((parseFloat(kaatKg || '0') || 0) * 1000));
@@ -202,23 +204,9 @@ export function LotsAndProductsTab({
   });
 
   const handleSaveStock = async () => {
-    let product = products.find((p) => p.id === lotProductId);
-    if (useCustomCommodity) {
-      const customName = customCommodityName.trim();
-      if (!customName) {
-        Alert.alert('Commodity Name Required', 'Please enter the commodity / item name.');
-        return;
-      }
-      product = await commissionDb.upsertCommissionProduct(businessId, {
-        name: customName,
-        category: customCommodityCategory.trim() || 'Other',
-        defaultGradeName: lotGradeName || 'A',
-        ratePaisa: ratePaisa,
-        rateUnit: 'maund',
-      });
-    }
-    if (!product) {
-      Alert.alert('Select Commodity', 'Please select or enter a commodity.');
+    const cleanJins = jinsName.trim();
+    if (!cleanJins) {
+      Alert.alert('Jins Name Required', 'Please enter the Jins / commodity name (e.g. Basmati Paddy, Cotton).');
       return;
     }
     if (calc.baqayaGrams <= 0) {
@@ -227,6 +215,13 @@ export function LotsAndProductsTab({
     }
 
     try {
+      const product = await commissionDb.upsertCommissionProduct(businessId, {
+        name: cleanJins,
+        category: 'Grain',
+        defaultGradeName: lotGradeName || 'A',
+        ratePaisa: ratePaisa,
+        rateUnit: 'maund',
+      });
       // Find or create Farmer / Zamindar by Name + Phone
       let supplierId = selectedFarmerId;
       let supplierName = farmerName.trim();
@@ -619,60 +614,32 @@ export function LotsAndProductsTab({
                     </View>
                   )}
 
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>Jins Maal (Commodity)</Text>
-                  <View style={styles.pillRow}>
-                    {products.map((p) => (
-                      <TouchableOpacity
-                        key={p.id}
-                        onPress={() => {
-                          setUseCustomCommodity(false);
-                          setLotProductId(p.id);
-                          setLotGradeName(p.defaultGradeName);
-                          setPurchaseRate(String(Math.round(p.ratePaisa / 100)));
-                        }}
-                        style={[
-                          styles.smallChip,
-                          {
-                            backgroundColor: !useCustomCommodity && lotProductId === p.id ? theme.primary : theme.background,
-                            borderColor: !useCustomCommodity && lotProductId === p.id ? theme.primary : theme.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: !useCustomCommodity && lotProductId === p.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{p.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                    <TouchableOpacity
-                      onPress={() => setUseCustomCommodity(true)}
-                      style={[
-                        styles.smallChip,
-                        {
-                          backgroundColor: useCustomCommodity ? theme.accent : theme.background,
-                          borderColor: useCustomCommodity ? theme.accent : theme.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: useCustomCommodity ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>+ Custom / New Item</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <Input
+                    label="Jins (Commodity Name) *"
+                    value={jinsName}
+                    onChangeText={setJinsName}
+                    placeholder="e.g. Basmati Paddy, Cotton, Gandum"
+                  />
 
-                  {useCustomCommodity && (
-                    <View style={styles.twoCol}>
-                      <View style={{ flex: 1 }}>
-                        <Input
-                          label="Custom Commodity Name *"
-                          value={customCommodityName}
-                          onChangeText={setCustomCommodityName}
-                          placeholder="e.g. Sarson / Chana / Rice"
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Input
-                          label="Category"
-                          value={customCommodityCategory}
-                          onChangeText={setCustomCommodityCategory}
-                          placeholder="e.g. Grain / Seed / Other"
-                        />
-                      </View>
+                  {commoditySummaries.length > 0 && (
+                    <View style={styles.pillRow}>
+                      {commoditySummaries.map((cs) => (
+                        <TouchableOpacity
+                          key={cs.name}
+                          onPress={() => setJinsName(cs.name)}
+                          style={[
+                            styles.smallChip,
+                            {
+                              backgroundColor: jinsName.trim().toLowerCase() === cs.name.trim().toLowerCase() ? theme.primary : theme.background,
+                              borderColor: jinsName.trim().toLowerCase() === cs.name.trim().toLowerCase() ? theme.primary : theme.border,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: jinsName.trim().toLowerCase() === cs.name.trim().toLowerCase() ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>
+                            {cs.name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
                   )}
 
@@ -720,7 +687,10 @@ export function LotsAndProductsTab({
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Input label="Kaanta Wazan (kg)" value={kaantaKg} onChangeText={setKaantaKg} keyboardType="numeric" placeholder="0" />
+                      <Input label={`Wazan (Man / ${maundKg}kg)`} value={kaantaMaunds} onChangeText={setKaantaMaunds} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Input label="Extra Kg (Kaanta)" value={kaantaKg} onChangeText={setKaantaKg} keyboardType="numeric" placeholder="0" />
                     </View>
                   </View>
 
