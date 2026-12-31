@@ -262,18 +262,6 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
 
   return (
     <ScreenWrapper title={currentTabMeta?.label || 'Commission Shop (Aarhat)'}>
-      <View style={[styles.header, { borderBottomColor: theme.border, backgroundColor: theme.backgroundElement }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: theme.text }]}>
-            {isUrdu ? currentTabMeta?.labelUr : currentTabMeta?.label}
-            {language === 'bilingual' && currentTabMeta ? ` · ${currentTabMeta.labelUr}` : ''}
-          </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            {user?.businessName || 'Mandi Workspace'}
-          </Text>
-        </View>
-      </View>
-
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={theme.primary} />
