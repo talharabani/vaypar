@@ -164,6 +164,15 @@ export function SlipPreviewModal({
             </View>
           )}
 
+          {Platform.OS === 'web' && getHtml() ? (
+            <View style={[styles.previewBox, { padding: 0, overflow: 'hidden', backgroundColor: '#F3F4F6', borderColor: theme.border }]}>
+              <iframe
+                title="Urdu Parchi Preview"
+                srcDoc={getHtml()}
+                style={{ width: '100%', height: '100%', border: 'none', borderRadius: 10, minHeight: 480 } as any}
+              />
+            </View>
+          ) : (
           <ScrollView style={[styles.previewBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
             {sale ? (
               <View style={{ gap: 5 }}>
@@ -268,6 +277,7 @@ export function SlipPreviewModal({
               </View>
             ) : null}
           </ScrollView>
+          )}
 
           <View style={styles.actions}>
             <Button title="Print A4 / PDF" size="small" onPress={handlePrintA4} style={{ flex: 1 }} />
