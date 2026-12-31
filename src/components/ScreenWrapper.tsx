@@ -123,24 +123,6 @@ export default function ScreenWrapper({ children, style, title, headerRight, hid
               <Text style={{ color: '#888E9B', fontSize: 13, flex: 1 }}>{t('Search here')}</Text>
             </TouchableOpacity>
 
-            {/* Quick Language Switcher (EN / Roman Urdu) */}
-            <TouchableOpacity
-              onPress={toggleLang}
-              activeOpacity={0.8}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-                borderRadius: 18,
-                backgroundColor: lang === 'roman_ur' ? theme.primary : theme.backgroundSelected,
-                borderWidth: 1,
-                borderColor: lang === 'roman_ur' ? theme.primary : theme.border,
-              }}
-            >
-              <Text style={{ fontSize: 11.5, fontWeight: '800', color: lang === 'roman_ur' ? '#FFFFFF' : theme.text }}>
-                {lang === 'roman_ur' ? 'Roman Urdu' : 'EN / Roman'}
-              </Text>
-            </TouchableOpacity>
-
             {/* Notifications button */}
             <TouchableOpacity
               style={{
