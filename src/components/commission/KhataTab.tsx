@@ -299,6 +299,35 @@ export function KhataTab({
     }
   };
 
+  const formatShortDesc = (e: CommissionLedgerEntry) => {
+    const raw = (e.description || '').trim();
+    if (e.productName && raw.toLowerCase().startsWith('stock purchase')) {
+      const slipMatch = raw.match(/IN-\d+/i);
+      return `${slipMatch ? slipMatch[0] + ' · ' : 'Stock · '}${e.productName}${e.gradeName ? ` (${e.gradeName})` : ''}`;
+    }
+    if (raw.toLowerCase().startsWith('payment paid')) {
+      const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
+      return slipMatch ? `Cash Paid (${slipMatch[0]})` : 'Cash Paid';
+    }
+    if (raw.toLowerCase().startsWith('payment received')) {
+      const slipMatch = raw.match(/IN-\d+|SL-\d+/i);
+      return slipMatch ? `Cash Received (${slipMatch[0]})` : 'Cash Received';
+    }
+    if (raw.toLowerCase().includes('advance') || e.entryType === 'advance') {
+      return 'Peshgi / Advance (پیشگی)';
+    }
+    // Trim long parenthetical math if already shown in weight/amount columns
+    return raw.replace(/\s*\([^)]*Paid Rs[^)]*\)/i, '').trim();
+  };
+
+  const formatShortWeight = (e: CommissionLedgerEntry) => {
+    const mKg = e.maundKgSnapshot || maundKg || 40;
+    const totalKg = e.weightGrams / 1000;
+    const m = Math.floor(totalKg / mKg);
+    const kg = Number((totalKg % mKg).toFixed(2));
+    return m > 0 ? `${m.toLocaleString()} Man ${kg} Kg` : `${kg} Kg`;
+  };
+
   const formatBalanceLabel = (balPaisa: number) => {
     if (balPaisa > 0) return `${formatPaisa(balPaisa)} · To Receive (Lena)`;
     if (balPaisa < 0) return `${formatPaisa(Math.abs(balPaisa))} · To Pay (Dena)`;
@@ -605,20 +634,21 @@ export function KhataTab({
                       <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>{e.entryNumber}</Text>
                     </View>
                     <View style={{ flex: 2.2, paddingRight: 8 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{e.description}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{formatShortDesc(e)}</Text>
                       {e.reversedAt ? (
                         <Text style={{ fontSize: 11, color: theme.danger, marginTop: 2 }}>
-                          Reversed by {e.reversedBy} ({e.reversalReason})
+                          Reversed ({e.reversalReason})
                         </Text>
                       ) : null}
                     </View>
                     <View style={{ flex: 1.2 }}>
                       {e.weightGrams > 0 ? (
-                        <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                          {e.productName} ({e.gradeName}) · {formatWeight(e.weightGrams, e.maundKgSnapshot)} @ {formatPaisa(e.ratePaisa)}/{e.rateUnit}
-                        </Text>
+                        <View>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>{formatShortWeight(e)}</Text>
+                          <Text style={{ fontSize: 11, color: theme.textSecondary }}>@ {formatPaisa(e.ratePaisa)}/{e.rateUnit === 'maund' ? 'Man' : 'Kg'}</Text>
+                        </View>
                       ) : (
-                        <Text style={{ fontSize: 12, color: theme.textMuted }}>{e.entryType.toUpperCase()}</Text>
+                        <Text style={{ fontSize: 12, color: theme.textMuted }}>{e.entryType === 'advance' ? 'Peshgi' : 'Payment'}</Text>
                       )}
                     </View>
                     <Text style={{ flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '800', color: e.debitPaisa > 0 ? theme.danger : theme.textMuted }}>
@@ -627,9 +657,14 @@ export function KhataTab({
                     <Text style={{ flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '800', color: e.creditPaisa > 0 ? theme.success : theme.textMuted }}>
                       {e.creditPaisa > 0 ? formatPaisa(e.creditPaisa) : '-'}
                     </Text>
-                    <Text style={{ flex: 1.2, textAlign: 'right', fontSize: 12, fontWeight: '800', color: theme.text }}>
-                      {formatBalanceLabel(e.runningBalancePaisa)}
-                    </Text>
+                    <View style={{ flex: 1.2, alignItems: 'flex-end' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: theme.text }}>
+                        {formatPaisa(Math.abs(e.runningBalancePaisa))}
+                      </Text>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: e.runningBalancePaisa > 0 ? theme.success : e.runningBalancePaisa < 0 ? theme.danger : theme.textMuted }}>
+                        {e.runningBalancePaisa > 0 ? 'Lena (لینا)' : e.runningBalancePaisa < 0 ? 'Dena (دینا)' : 'Settled'}
+                      </Text>
+                    </View>
                     <View style={{ flex: 0.7, alignItems: 'flex-end' }}>
                       {!e.reversedAt && e.isReversal === 0 && (
                         <TouchableOpacity
