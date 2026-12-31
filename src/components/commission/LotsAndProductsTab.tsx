@@ -79,9 +79,10 @@ export function LotsAndProductsTab({
   const [stockSearch, setStockSearch] = useState('');
   const [selectedCommodityFilter, setSelectedCommodityFilter] = useState<string | null>(null);
 
-  // Buy / Add Stock Modal (Purchase from Farmer / Zamindar)
+  // Buy / Add Stock Modal (Purchase from Zamindar / Aarhtiya / Others)
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [lotDate, setLotDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [supplierType, setSupplierType] = useState<'farmer' | 'aarhti' | 'other'>('farmer');
   const [farmerName, setFarmerName] = useState('');
   const [farmerPhone, setFarmerPhone] = useState('');
   const [selectedFarmerId, setSelectedFarmerId] = useState('');
@@ -118,7 +119,7 @@ export function LotsAndProductsTab({
       const [l, p, f] = await Promise.all([
         commissionDb.getLots(businessId),
         commissionDb.getCommissionProducts(businessId, false),
-        commissionDb.getParties(businessId, 'farmer'),
+        commissionDb.getParties(businessId),
       ]);
       setLots(l);
       setProducts(p);
@@ -137,6 +138,7 @@ export function LotsAndProductsTab({
 
   const openBuyStockModal = useCallback(() => {
     setLotDate(new Date().toISOString().split('T')[0]);
+    setSupplierType('farmer');
     setSelectedFarmerId('');
     setFarmerName('');
     setFarmerPhone('');
@@ -254,10 +256,11 @@ export function LotsAndProductsTab({
           supplierId = existing.id;
           supplierName = existing.name;
         } else {
+          const partyRole = supplierType === 'aarhti' ? 'aarhti' : supplierType === 'other' ? 'both' : 'farmer';
           const created = await commissionDb.upsertParty(businessId, {
             name: supplierName,
             phone: cleanPhone,
-            role: 'farmer',
+            role: partyRole,
             openingBalancePaisa: 0,
           });
           supplierId = created.id;
@@ -604,13 +607,54 @@ export function LotsAndProductsTab({
               <View style={isDesktop ? styles.twoCol : undefined}>
                 <View style={isDesktop ? { flex: 1 } : undefined}>
                   <Input label="Date (Tareekh)" value={lotDate} onChangeText={setLotDate} />
+
+                  <Text style={[styles.label, { color: theme.textSecondary }]}>Purchasing From (کس سے خرید رہے ہیں)</Text>
+                  <View style={styles.pillRow}>
+                    {([
+                      ['farmer', 'Zamindar / Farmer'],
+                      ['aarhti', 'Aarhtiya (آڑھتی)'],
+                      ['other', 'Others (کوئی اور)'],
+                    ] as const).map(([st, lbl]) => (
+                      <TouchableOpacity
+                        key={st}
+                        onPress={() => {
+                          setSupplierType(st);
+                          setSelectedFarmerId('');
+                        }}
+                        style={[
+                          styles.smallChip,
+                          {
+                            flex: 1,
+                            alignItems: 'center',
+                            backgroundColor: supplierType === st ? theme.primary : theme.background,
+                            borderColor: supplierType === st ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: supplierType === st ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{lbl}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
                   <View style={styles.twoCol}>
                     <View style={{ flex: 1 }}>
                       <Input
-                        label="Zamindar / Farmer Name"
+                        label={
+                          supplierType === 'aarhti'
+                            ? 'Aarhtiya Name *'
+                            : supplierType === 'other'
+                              ? 'Other Person / Source Name *'
+                              : 'Zamindar / Farmer Name'
+                        }
                         value={farmerName}
                         onChangeText={(v) => { setFarmerName(v); setSelectedFarmerId(''); }}
-                        placeholder="e.g. Haji Ali"
+                        placeholder={
+                          supplierType === 'aarhti'
+                            ? 'e.g. Bismillah Aarhat'
+                            : supplierType === 'other'
+                              ? 'Enter person or source name'
+                              : 'e.g. Haji Ali'
+                        }
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -618,29 +662,39 @@ export function LotsAndProductsTab({
                     </View>
                   </View>
 
-                  {farmers.length > 0 && (
-                    <View style={styles.pillRow}>
-                      {farmers.slice(0, 6).map((f) => (
-                        <TouchableOpacity
-                          key={f.id}
-                          onPress={() => {
-                            setSelectedFarmerId(f.id);
-                            setFarmerName(f.name);
-                            setFarmerPhone(f.phone);
-                          }}
-                          style={[
-                            styles.smallChip,
-                            {
-                              backgroundColor: selectedFarmerId === f.id ? theme.primary : theme.background,
-                              borderColor: selectedFarmerId === f.id ? theme.primary : theme.border,
-                            },
-                          ]}
-                        >
-                          <Text style={{ color: selectedFarmerId === f.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>{f.name}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
+                  {(() => {
+                    const matchingSuppliers = farmers.filter((f) =>
+                      supplierType === 'aarhti'
+                        ? f.role === 'aarhti' || f.role === 'both'
+                        : supplierType === 'farmer'
+                          ? f.role === 'farmer' || f.role === 'both'
+                          : true
+                    );
+                    if (matchingSuppliers.length === 0) return null;
+                    return (
+                      <View style={styles.pillRow}>
+                        {matchingSuppliers.slice(0, 6).map((f) => (
+                          <TouchableOpacity
+                            key={f.id}
+                            onPress={() => {
+                              setSelectedFarmerId(f.id);
+                              setFarmerName(f.name);
+                              setFarmerPhone(f.phone);
+                            }}
+                            style={[
+                              styles.smallChip,
+                              {
+                                backgroundColor: selectedFarmerId === f.id ? theme.primary : theme.background,
+                                borderColor: selectedFarmerId === f.id ? theme.primary : theme.border,
+                              },
+                            ]}
+                          >
+                            <Text style={{ color: selectedFarmerId === f.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>{f.name}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    );
+                  })()}
 
                   <Input
                     label="Jins (Commodity Name) *"
