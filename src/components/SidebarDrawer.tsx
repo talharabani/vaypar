@@ -130,6 +130,7 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
           { label: 'Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
           { label: 'Inventory', icon: 'layers-outline', route: '/products' },
           { label: 'Khata', icon: 'book-outline', route: '/commission/khata' },
+          { label: 'Payables (Dena)', icon: 'cash-outline', route: '/commission/payables' },
           { label: 'Reports', icon: 'bar-chart-outline', route: '/commission/reports' },
           { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
           { label: 'Staff Roster', icon: 'people-outline', route: '/staff' },

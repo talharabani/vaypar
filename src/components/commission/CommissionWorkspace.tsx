@@ -35,16 +35,18 @@ import { Input } from '../Input';
 import ScreenWrapper from '../ScreenWrapper';
 import { KhataTab } from './KhataTab';
 import { LotsAndProductsTab } from './LotsAndProductsTab';
+import { PayablesTab } from './PayablesTab';
 import { ReportsTab } from './ReportsTab';
 import { SalesPosTab } from './SalesPosTab';
 import { SlipPreviewModal } from './SlipPreviewModal';
 
-export type CommissionTab = 'pos' | 'lots' | 'khata' | 'reports' | 'settings';
+export type CommissionTab = 'pos' | 'lots' | 'khata' | 'payables' | 'reports' | 'settings';
 
 const TAB_ITEMS: Array<{ id: CommissionTab; label: string; labelUr: string }> = [
   { id: 'pos', label: 'POS / Sale', labelUr: 'فروخت' },
   { id: 'lots', label: 'Stock & Lots', labelUr: 'اسٹاک / لاٹ' },
   { id: 'khata', label: 'Khata Ledger', labelUr: 'کھاتہ' },
+  { id: 'payables', label: 'Payables (Dena)', labelUr: 'واجب الادا / دینا' },
   { id: 'reports', label: 'Reports', labelUr: 'رپورٹس' },
   { id: 'settings', label: 'Aarhat Settings', labelUr: 'سیٹنگز' },
 ];
@@ -351,6 +353,16 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
               party.phone,
               waText
             );
+          }}
+        />
+      ) : activeTab === 'payables' && settings ? (
+        <PayablesTab
+          businessId={businessId}
+          createdBy={user?.name || user?.id || 'owner'}
+          onOpenPaymentSlip={(paymentId) => {
+            setSlipSaleId(null);
+            setSlipPaymentId(paymentId);
+            setSlipModalVisible(true);
           }}
         />
       ) : activeTab === 'reports' && settings ? (

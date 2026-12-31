@@ -613,3 +613,178 @@ export async function exportKhataToExcel(
     await Sharing.shareAsync(uri);
   }
 }
+
+export interface StockInPurchaseSlipData {
+  slipNumber: string;
+  lotDate: string;
+  supplierName: string;
+  supplierPhone?: string;
+  productName: string;
+  gradeName: string;
+  bagCount: number;
+  bagType?: 'jute' | 'plastic';
+  kaantaGrams: number;
+  bardanaGrams: number;
+  mazdooriGrams: number;
+  kaatGrams: number;
+  netGrams: number;
+  ratePaisa: number;
+  totalAmountPaisa: number;
+  paidNowPaisa: number;
+  remainingDenaPaisa: number;
+  vehicleNumber?: string;
+  notes?: string;
+}
+
+export function generateStockInPurchaseSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  data: StockInPurchaseSlipData
+): string {
+  const isRtl = settings.language === 'ur';
+  const maundKg = settings.maundKg || 40;
+  const saafiMan = Math.floor(data.netGrams / (maundKg * 1000));
+  const saafiKg = Number(((data.netGrams % (maundKg * 1000)) / 1000).toFixed(2));
+  const saafiStr = `${saafiMan} Man ${saafiKg} Kg`;
+
+  const body = `
+    <div class="header">
+      <div>
+        <div class="shop-name">${escapeHtml(shop.businessName)}</div>
+        ${settings.slipHeader ? `<div class="muted">${escapeHtml(settings.slipHeader)}</div>` : ''}
+        ${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}
+        ${shop.phone ? `<div class="muted">${escapeHtml(shop.phone)}</div>` : ''}
+      </div>
+      <div>
+        <span class="badge">${isRtl ? 'خریداری / اسٹاک پرچی' : 'STOCK-IN / PURCHASE PARCHI'}</span>
+        <div style="font-weight:800;margin-top:6px;">${isRtl ? 'سلپ نمبر:' : 'Slip #:'} ${escapeHtml(data.slipNumber)}</div>
+        <div class="muted">${isRtl ? 'تاریخ:' : 'Date:'} ${escapeHtml(data.lotDate)}</div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div><strong>${isRtl ? 'زمیندار / سپلائر:' : 'Zamindar / Supplier:'}</strong> ${escapeHtml(data.supplierName || 'Self / Own Stock')}</div>
+      <div><strong>${isRtl ? 'فون:' : 'Phone:'}</strong> ${escapeHtml(data.supplierPhone || '-')}</div>
+      <div><strong>${isRtl ? 'جنس مال:' : 'Commodity:'}</strong> ${escapeHtml(data.productName)} (${escapeHtml(data.gradeName)})</div>
+      <div><strong>${isRtl ? 'تعداد بوری:' : 'Bags:'}</strong> ${data.bagCount || 0} (${data.bagType === 'plastic' ? 'Plastic' : 'Jute'})</div>
+      ${data.vehicleNumber ? `<div><strong>${isRtl ? 'گاڑی نمبر:' : 'Vehicle #:'}</strong> ${escapeHtml(data.vehicleNumber)}</div>` : ''}
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>${isRtl ? 'تفصیل وزن' : 'Weight Breakdown'}</th>
+          <th class="num">${isRtl ? 'وزن (کلو)' : 'Weight (kg)'}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>${isRtl ? 'کانٹا وزن' : 'Kaanta (Gross) Weight'}</td><td class="num">${(data.kaantaGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
+        <tr><td>${isRtl ? 'باردانہ کاٹ' : 'Bardana Deduction'}</td><td class="num">-${(data.bardanaGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
+        <tr><td>${isRtl ? 'مزدوری' : 'Mazdoori Deduction'}</td><td class="num">-${(data.mazdooriGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
+        <tr><td>${isRtl ? 'کاٹ / نمی' : 'Kaat / Moisture'}</td><td class="num">-${(data.kaatGrams / 1000).toLocaleString('en-PK')} kg</td></tr>
+        <tr><td><strong>${isRtl ? 'بقایا / صافی وزن' : 'Net / Baqaya Weight'}</strong></td><td class="num"><strong>${(data.netGrams / 1000).toLocaleString('en-PK')} kg (${saafiStr})</strong></td></tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row"><span>${isRtl ? 'ریٹ فی من' : 'Rate per Maund'}</span><span>${formatPaisa(data.ratePaisa)}</span></div>
+      <div class="totals-row"><span>${isRtl ? 'کل رقم' : 'Total Purchase Amount'}</span><span><strong>${formatPaisa(data.totalAmountPaisa)}</strong></span></div>
+      <div class="totals-row"><span>${isRtl ? 'ابھی ادا کیا گیا' : 'Paid Now'}</span><span>${formatPaisa(data.paidNowPaisa)}</span></div>
+      <div class="totals-row grand">
+        <span>${isRtl ? 'بقایا دینا (Dena)' : 'Remaining Payable (Dena)'}</span>
+        <span>${formatPaisa(Math.max(0, data.remainingDenaPaisa))}</span>
+      </div>
+    </div>
+    ${data.notes ? `<div class="footer">${escapeHtml(data.notes)}</div>` : ''}
+    ${settings.slipFooter ? `<div class="footer">${escapeHtml(settings.slipFooter)}</div>` : ''}
+  `;
+
+  return wrapHtmlDocument(`Stock-In ${data.slipNumber}`, body, isRtl);
+}
+
+export function generateStockInThermalSlipHTML(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  data: StockInPurchaseSlipData
+): string {
+  const isRtl = settings.language === 'ur';
+  const maundKg = settings.maundKg || 40;
+  const saafiMan = Math.floor(data.netGrams / (maundKg * 1000));
+  const saafiKg = Number(((data.netGrams % (maundKg * 1000)) / 1000).toFixed(2));
+  const saafiStr = `${saafiMan} Man ${saafiKg} Kg`;
+
+  return `<!DOCTYPE html>
+<html lang="${isRtl ? 'ur' : 'en'}" dir="${isRtl ? 'rtl' : 'ltr'}">
+<head>
+  <meta charset="utf-8" />
+  <title>Stock Parchi - ${escapeHtml(data.slipNumber)}</title>
+  <style>
+    @page { margin: 2mm; size: 80mm auto; }
+    body {
+      font-family: ${isRtl ? "'Noto Nastaliq Urdu', Tahoma, sans-serif" : "'Courier New', monospace"};
+      width: 72mm;
+      margin: 0 auto;
+      padding: 6px;
+      color: #000;
+      font-size: 11px;
+      direction: ${isRtl ? 'rtl' : 'ltr'};
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 800; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; margin: 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="bold" style="font-size:15px;">${escapeHtml(shop.businessName)}</div>
+    ${settings.slipHeader ? `<div style="font-size:10px;">${escapeHtml(settings.slipHeader)}</div>` : ''}
+    ${shop.phone ? `<div style="font-size:10px;">Tel: ${escapeHtml(shop.phone)}</div>` : ''}
+    <div class="bold" style="margin-top:4px;font-size:12px;">${isRtl ? 'خریداری / اسٹاک پرچی' : 'STOCK-IN PARCHI'}</div>
+  </div>
+  <div class="divider"></div>
+  <div class="row"><span class="bold">${isRtl ? 'سلپ:' : 'Slip #:'}</span><span>${escapeHtml(data.slipNumber)}</span></div>
+  <div class="row"><span>${isRtl ? 'تاریخ:' : 'Date:'}</span><span>${escapeHtml(data.lotDate)}</span></div>
+  <div class="row"><span class="bold">${isRtl ? 'زمیندار:' : 'Zamindar:'}</span><span>${escapeHtml(data.supplierName || 'Own Stock')}</span></div>
+  ${data.supplierPhone ? `<div class="row"><span>${isRtl ? 'فون:' : 'Phone:'}</span><span>${escapeHtml(data.supplierPhone)}</span></div>` : ''}
+  ${data.vehicleNumber ? `<div class="row"><span>${isRtl ? 'گاڑی:' : 'Vehicle:'}</span><span>${escapeHtml(data.vehicleNumber)}</span></div>` : ''}
+  <div class="divider"></div>
+  <div class="row"><span class="bold">${isRtl ? 'جنس:' : 'Jins:'}</span><span>${escapeHtml(data.productName)} (${escapeHtml(data.gradeName)})</span></div>
+  ${data.bagCount ? `<div class="row"><span>${isRtl ? 'بوری:' : 'Bori:'}</span><span>${data.bagCount} (${data.bagType === 'plastic' ? 'Plastic' : 'Jute'})</span></div>` : ''}
+  <div class="row"><span>${isRtl ? 'کانٹا وزن:' : 'Kaanta:'}</span><span>${(data.kaantaGrams / 1000).toLocaleString('en-PK')} kg</span></div>
+  <div class="row"><span>${isRtl ? 'باردانہ:' : 'Bardana:'}</span><span>-${(data.bardanaGrams / 1000).toLocaleString('en-PK')} kg</span></div>
+  <div class="row"><span>${isRtl ? 'مزدوری:' : 'Mazdoori:'}</span><span>-${(data.mazdooriGrams / 1000).toLocaleString('en-PK')} kg</span></div>
+  <div class="row"><span>${isRtl ? 'کاٹ:' : 'Kaat:'}</span><span>-${(data.kaatGrams / 1000).toLocaleString('en-PK')} kg</span></div>
+  <div class="row bold"><span>${isRtl ? 'بقایا وزن:' : 'Baqaya:'}</span><span>${(data.netGrams / 1000).toLocaleString('en-PK')} kg</span></div>
+  <div class="row bold"><span>${isRtl ? 'صافی:' : 'Saafi:'}</span><span>${saafiStr}</span></div>
+  <div class="divider"></div>
+  <div class="row"><span>${isRtl ? 'ریٹ / من:' : 'Rate/Man:'}</span><span>${formatPaisa(data.ratePaisa)}</span></div>
+  <div class="row bold"><span>${isRtl ? 'کل رقم:' : 'Total:'}</span><span>${formatPaisa(data.totalAmountPaisa)}</span></div>
+  <div class="row"><span>${isRtl ? 'ادا شدہ:' : 'Paid Now:'}</span><span>${formatPaisa(data.paidNowPaisa)}</span></div>
+  <div class="row bold" style="font-size:13px;border-top:1px solid #000;padding-top:4px;margin-top:4px;">
+    <span>${isRtl ? 'بقایا دینا:' : 'REMAINING DENA:'}</span>
+    <span>${formatPaisa(Math.max(0, data.remainingDenaPaisa))}</span>
+  </div>
+  ${settings.slipFooter ? `<div class="center" style="margin-top:8px;font-size:10px;">${escapeHtml(settings.slipFooter)}</div>` : ''}
+</body>
+</html>`;
+}
+
+export async function printStockInThermalSlip(
+  shop: ShopPrintInfo,
+  settings: CommissionSettings,
+  data: StockInPurchaseSlipData
+): Promise<void> {
+  const html = generateStockInThermalSlipHTML(shop, settings, data);
+  if (Platform.OS === 'web') {
+    const win = window.open('', '_blank', 'width=420,height=700');
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 300);
+      return;
+    }
+  }
+  await Print.printAsync({ html });
+}

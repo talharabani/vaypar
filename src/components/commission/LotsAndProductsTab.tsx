@@ -12,16 +12,24 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type {
   CommissionGrade,
   CommissionLot,
   CommissionParty,
+  CommissionPaymentMethod,
   CommissionProduct,
   CommissionSettings,
   StockAdjustmentType,
 } from '../../services/commissionDb';
+import {
+  generateStockInPurchaseSlipHTML,
+  printA4Html,
+  printStockInThermalSlip,
+  type StockInPurchaseSlipData,
+} from '../../services/commissionPrinting';
 import {
   BagType,
   calculateDefaultBardanaGrams,
@@ -50,6 +58,7 @@ export function LotsAndProductsTab({
   createdBy: string;
   initialAction?: string;
 }) {
+  const { user } = useAuth();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -71,6 +80,9 @@ export function LotsAndProductsTab({
   const [farmerPhone, setFarmerPhone] = useState('');
   const [selectedFarmerId, setSelectedFarmerId] = useState('');
   const [lotProductId, setLotProductId] = useState('');
+  const [useCustomCommodity, setUseCustomCommodity] = useState(false);
+  const [customCommodityName, setCustomCommodityName] = useState('');
+  const [customCommodityCategory, setCustomCommodityCategory] = useState('Grain');
   const [lotGradeName, setLotGradeName] = useState(activeGrades[0]?.name || 'A');
   const [bagType, setBagType] = useState<BagType>('jute');
   const [lotBags, setLotBags] = useState('');
@@ -82,8 +94,10 @@ export function LotsAndProductsTab({
   const [kaatKg, setKaatKg] = useState('0');
   const [purchaseRate, setPurchaseRate] = useState('');
   const [paidNow, setPaidNow] = useState('0');
+  const [payMethod, setPayMethod] = useState<CommissionPaymentMethod>('cash');
   const [vehicleNo, setVehicleNo] = useState('');
   const [notes, setNotes] = useState('');
+  const [stockSlipPreview, setStockSlipPreview] = useState<StockInPurchaseSlipData | null>(null);
 
   // Adjustment Modal
   const [adjModalLot, setAdjModalLot] = useState<CommissionLot | null>(null);
@@ -122,6 +136,9 @@ export function LotsAndProductsTab({
     setFarmerName('');
     setFarmerPhone('');
     setLotProductId(products[0]?.id || '');
+    setUseCustomCommodity(products.length === 0);
+    setCustomCommodityName('');
+    setCustomCommodityCategory('Grain');
     setLotGradeName(products[0]?.defaultGradeName || activeGrades[0]?.name || 'A');
     setBagType('jute');
     setLotBags('');
@@ -133,6 +150,7 @@ export function LotsAndProductsTab({
     setKaatKg('0');
     setPurchaseRate(products[0] ? String(Math.round(products[0].ratePaisa / 100)) : '');
     setPaidNow('0');
+    setPayMethod('cash');
     setVehicleNo('');
     setNotes('');
     setStockModalOpen(true);
@@ -171,9 +189,23 @@ export function LotsAndProductsTab({
   });
 
   const handleSaveStock = async () => {
-    const product = products.find((p) => p.id === lotProductId);
+    let product = products.find((p) => p.id === lotProductId);
+    if (useCustomCommodity) {
+      const customName = customCommodityName.trim();
+      if (!customName) {
+        Alert.alert('Commodity Name Required', 'Please enter the commodity / item name.');
+        return;
+      }
+      product = await commissionDb.upsertCommissionProduct(businessId, {
+        name: customName,
+        category: customCommodityCategory.trim() || 'Other',
+        defaultGradeName: lotGradeName || 'A',
+        ratePaisa: ratePaisa,
+        rateUnit: 'maund',
+      });
+    }
     if (!product) {
-      Alert.alert('Select Commodity', 'Please select a commodity.');
+      Alert.alert('Select Commodity', 'Please select or enter a commodity.');
       return;
     }
     if (calc.baqayaGrams <= 0) {
@@ -185,9 +217,9 @@ export function LotsAndProductsTab({
       // Find or create Farmer / Zamindar by Name + Phone
       let supplierId = selectedFarmerId;
       let supplierName = farmerName.trim();
+      const cleanPhone = farmerPhone.trim();
 
       if (!supplierId && supplierName) {
-        const cleanPhone = farmerPhone.trim();
         const existing = farmers.find(
           (f) =>
             (cleanPhone && f.phone === cleanPhone) ||
@@ -230,6 +262,7 @@ export function LotsAndProductsTab({
         notes: notes.trim(),
       });
 
+      const paidPaisa = Math.max(0, toPaisa(parseFloat(paidNow || '0')));
       // If Farmer/Zamindar & purchase total > 0, credit Farmer Khata (and record Paid Now if > 0)
       if (supplierId && calc.raqamPaisa > 0) {
         await commissionDb.addManualLedgerEntry(businessId, {
@@ -240,14 +273,13 @@ export function LotsAndProductsTab({
           description: `Stock Purchase ${lot.slipNumber} — ${product.name} (${(calc.baqayaGrams / 1000).toLocaleString()} kg)`,
           createdBy,
         });
-        const paidPaisa = toPaisa(parseFloat(paidNow || '0'));
         if (paidPaisa > 0) {
           await commissionDb.recordPayment(businessId, {
             paymentDate: lotDate,
             partyId: supplierId,
             direction: 'paid',
             amountPaisa: paidPaisa,
-            paymentMethod: 'cash',
+            paymentMethod: payMethod,
             notes: `Paid on purchase ${lot.slipNumber}`,
             createdBy,
           });
@@ -256,7 +288,27 @@ export function LotsAndProductsTab({
 
       setStockModalOpen(false);
       await loadData();
-      Alert.alert('Stock Added', `${product.name}: ${(calc.baqayaGrams / 1000).toLocaleString()} kg added to stock.`);
+      setStockSlipPreview({
+        slipNumber: lot.slipNumber,
+        lotDate,
+        supplierName: supplierName || 'Own Stock',
+        supplierPhone: cleanPhone,
+        productName: product.name,
+        gradeName: lotGradeName,
+        bagCount: parseInt(lotBags || '0', 10) || 0,
+        bagType,
+        kaantaGrams,
+        bardanaGrams,
+        mazdooriGrams,
+        kaatGrams,
+        netGrams: calc.baqayaGrams,
+        ratePaisa,
+        totalAmountPaisa: calc.raqamPaisa,
+        paidNowPaisa: paidPaisa,
+        remainingDenaPaisa: Math.max(0, calc.raqamPaisa - paidPaisa),
+        vehicleNumber: vehicleNo.trim(),
+        notes: notes.trim(),
+      });
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to save stock.');
     }
@@ -364,7 +416,34 @@ export function LotsAndProductsTab({
                       </Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                    <Button
+                      title="Parchi"
+                      size="small"
+                      variant="outline"
+                      onPress={() => {
+                        const totalEst = Math.round(((lot.netGrams / (maundKg * 1000)) * (lot.purchaseRatePaisa || 0)));
+                        setStockSlipPreview({
+                          slipNumber: lot.slipNumber,
+                          lotDate: lot.lotDate,
+                          supplierName: lot.supplierName || 'Own Stock',
+                          productName: lot.productName,
+                          gradeName: lot.gradeName,
+                          bagCount: lot.bagCount || 0,
+                          kaantaGrams: lot.grossGrams,
+                          bardanaGrams: lot.bardanaDeductionGrams || 0,
+                          mazdooriGrams: 0,
+                          kaatGrams: lot.kattDeductionGrams || 0,
+                          netGrams: lot.netGrams,
+                          ratePaisa: lot.purchaseRatePaisa || 0,
+                          totalAmountPaisa: totalEst,
+                          paidNowPaisa: 0,
+                          remainingDenaPaisa: totalEst,
+                          vehicleNumber: lot.vehicleNumber,
+                          notes: lot.notes,
+                        });
+                      }}
+                    />
                     <Button
                       title="Shortage / Adjust"
                       size="small"
@@ -444,6 +523,7 @@ export function LotsAndProductsTab({
                       <TouchableOpacity
                         key={p.id}
                         onPress={() => {
+                          setUseCustomCommodity(false);
                           setLotProductId(p.id);
                           setLotGradeName(p.defaultGradeName);
                           setPurchaseRate(String(Math.round(p.ratePaisa / 100)));
@@ -451,15 +531,48 @@ export function LotsAndProductsTab({
                         style={[
                           styles.smallChip,
                           {
-                            backgroundColor: lotProductId === p.id ? theme.primary : theme.background,
-                            borderColor: lotProductId === p.id ? theme.primary : theme.border,
+                            backgroundColor: !useCustomCommodity && lotProductId === p.id ? theme.primary : theme.background,
+                            borderColor: !useCustomCommodity && lotProductId === p.id ? theme.primary : theme.border,
                           },
                         ]}
                       >
-                        <Text style={{ color: lotProductId === p.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{p.name}</Text>
+                        <Text style={{ color: !useCustomCommodity && lotProductId === p.id ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>{p.name}</Text>
                       </TouchableOpacity>
                     ))}
+                    <TouchableOpacity
+                      onPress={() => setUseCustomCommodity(true)}
+                      style={[
+                        styles.smallChip,
+                        {
+                          backgroundColor: useCustomCommodity ? theme.accent : theme.background,
+                          borderColor: useCustomCommodity ? theme.accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: useCustomCommodity ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12 }}>+ Custom / New Item</Text>
+                    </TouchableOpacity>
                   </View>
+
+                  {useCustomCommodity && (
+                    <View style={styles.twoCol}>
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          label="Custom Commodity Name *"
+                          value={customCommodityName}
+                          onChangeText={setCustomCommodityName}
+                          placeholder="e.g. Sarson / Chana / Rice"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          label="Category"
+                          value={customCommodityCategory}
+                          onChangeText={setCustomCommodityCategory}
+                          placeholder="e.g. Grain / Seed / Other"
+                        />
+                      </View>
+                    </View>
+                  )}
 
                   <Text style={[styles.label, { color: theme.textSecondary }]}>Bag Type</Text>
                   <View style={styles.pillRow}>
@@ -550,9 +663,37 @@ export function LotsAndProductsTab({
                   </View>
 
                   {calc.raqamPaisa > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
-                      Purchase Raqam: {formatPaisa(calc.raqamPaisa)}
-                    </Text>
+                    <View style={[styles.netPreview, { backgroundColor: theme.background, borderColor: theme.border, marginBottom: 10 }]}>
+                      <View>
+                        <Text style={{ fontSize: 11, color: theme.textSecondary }}>Total: {formatPaisa(calc.raqamPaisa)}</Text>
+                        <Text style={{ fontSize: 11, color: theme.success }}>Paid: {formatPaisa(Math.max(0, toPaisa(parseFloat(paidNow || '0'))))}</Text>
+                      </View>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: theme.danger }}>
+                        Remaining Dena: {formatPaisa(Math.max(0, calc.raqamPaisa - Math.max(0, toPaisa(parseFloat(paidNow || '0')))))}
+                      </Text>
+                    </View>
+                  )}
+
+                  {toPaisa(parseFloat(paidNow || '0')) > 0 && (
+                    <View style={styles.pillRow}>
+                      {(['cash', 'bank', 'mobile_wallet', 'cheque'] as CommissionPaymentMethod[]).map((pm) => (
+                        <TouchableOpacity
+                          key={pm}
+                          onPress={() => setPayMethod(pm)}
+                          style={[
+                            styles.smallChip,
+                            {
+                              backgroundColor: payMethod === pm ? theme.primary : theme.background,
+                              borderColor: payMethod === pm ? theme.primary : theme.border,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: payMethod === pm ? '#FFF' : theme.text, fontWeight: '700', fontSize: 11 }}>
+                            {pm === 'mobile_wallet' ? 'JazzCash / EasyPaisa' : pm.toUpperCase()}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   )}
 
                   <View style={styles.twoCol}>
@@ -636,6 +777,78 @@ export function LotsAndProductsTab({
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setAdjModalLot(null)} style={{ flex: 1 }} />
               <Button title="Apply Adjustment" onPress={handleSaveAdjustment} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Full-Screen Stock-In Purchase Parchi Preview & Print Modal */}
+      <Modal visible={!!stockSlipPreview} transparent={false} animationType="slide" onRequestClose={() => setStockSlipPreview(null)}>
+        <View style={[styles.fullModal, { backgroundColor: theme.background }]}>
+          <View style={[styles.fullModalInner, { backgroundColor: theme.backgroundElement, borderColor: theme.border, maxWidth: 640 }]}>
+            <View style={[styles.fullModalHeader, { borderBottomColor: theme.border }]}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>Stock-In Parchi · {stockSlipPreview?.slipNumber}</Text>
+              <TouchableOpacity onPress={() => setStockSlipPreview(null)} style={{ padding: 6 }}>
+                <Ionicons name="close" size={24} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            {stockSlipPreview && (
+              <ScrollView contentContainerStyle={{ paddingVertical: 16, gap: 10 }}>
+                <Card style={styles.card}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>{stockSlipPreview.supplierName}</Text>
+                  {stockSlipPreview.supplierPhone ? (
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>{stockSlipPreview.supplierPhone}</Text>
+                  ) : null}
+                  <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 4 }}>
+                    {stockSlipPreview.lotDate} · {stockSlipPreview.productName} ({stockSlipPreview.gradeName}) · {stockSlipPreview.bagCount} bags
+                  </Text>
+                  <View style={[styles.weightBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
+                    <View style={styles.weightCol}>
+                      <Text style={{ fontSize: 10, color: theme.textMuted }}>KAANTA</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{(stockSlipPreview.kaantaGrams / 1000).toLocaleString()} kg</Text>
+                    </View>
+                    <View style={styles.weightCol}>
+                      <Text style={{ fontSize: 10, color: theme.textMuted }}>BAQAYA (NET)</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: theme.primary }}>{formatWeight(stockSlipPreview.netGrams, maundKg)}</Text>
+                    </View>
+                  </View>
+                  <View style={{ marginTop: 12, gap: 4 }}>
+                    <Text style={{ fontSize: 13, color: theme.text }}>Rate: {formatPaisa(stockSlipPreview.ratePaisa)} / Man</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: theme.text }}>Total Amount: {formatPaisa(stockSlipPreview.totalAmountPaisa)}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: theme.success }}>Paid Now: {formatPaisa(stockSlipPreview.paidNowPaisa)}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: theme.danger }}>Remaining Dena: {formatPaisa(stockSlipPreview.remainingDenaPaisa)}</Text>
+                  </View>
+                </Card>
+              </ScrollView>
+            )}
+            <View style={styles.modalFooter}>
+              <Button
+                title="Thermal Parchi"
+                onPress={() => {
+                  if (!stockSlipPreview) return;
+                  printStockInThermalSlip(
+                    { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+                    settings,
+                    stockSlipPreview
+                  );
+                }}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Print A4"
+                variant="outline"
+                onPress={() => {
+                  if (!stockSlipPreview) return;
+                  const html = generateStockInPurchaseSlipHTML(
+                    { businessName: user?.businessName || 'Commission Shop', phone: user?.phone, address: user?.address },
+                    settings,
+                    stockSlipPreview
+                  );
+                  printA4Html(html);
+                }}
+                style={{ flex: 1 }}
+              />
+              <Button title="Done" variant="outline" onPress={() => setStockSlipPreview(null)} style={{ flex: 0.7 }} />
             </View>
           </View>
         </View>

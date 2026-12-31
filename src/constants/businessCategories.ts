@@ -92,6 +92,7 @@ export type NavTab =
   | 'commission-pos'
   | 'commission-lots'
   | 'commission-khata'
+  | 'commission-payables'
   | 'commission-reports'
   | 'commission-settings';
 
@@ -492,6 +493,7 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
       'commission-lots',
       'products',
       'commission-khata',
+      'commission-payables',
       'commission-reports',
       'expenses',
       'staff',
