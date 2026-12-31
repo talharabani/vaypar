@@ -934,7 +934,14 @@ export async function upsertCommissionProduct(
   await ensureCommissionDefaults(businessId);
   const db = await getDB();
   const now = new Date().toISOString();
-  const id = product.id || uid('cprd');
+  let id = product.id;
+  if (!id) {
+    const existingByName = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM commission_products WHERE businessId = ? AND LOWER(name) = LOWER(?) AND active = 1',
+      [businessId, product.name.trim()]
+    );
+    id = existingByName?.id || uid('cprd');
+  }
   const category = (product.category || 'Grain').trim();
   const defaultGradeId = product.defaultGradeId || '';
   const defaultGradeName = (product.defaultGradeName || 'A').trim();
@@ -1939,6 +1946,13 @@ export async function addManualLedgerEntry(
     type: 'debit' | 'credit';
     amountPaisa: number;
     description: string;
+    productName?: string;
+    gradeName?: string;
+    weightGrams?: number;
+    ratePaisa?: number;
+    rateUnit?: RateUnit;
+    maundKgSnapshot?: number;
+    slipNumber?: string;
     createdBy?: string;
   }
 ): Promise<CommissionLedgerEntry> {
@@ -1950,7 +1964,14 @@ export async function addManualLedgerEntry(
     partyId: input.partyId,
     entryDate: input.entryDate,
     entryType: 'manual',
+    slipNumber: input.slipNumber,
     description: input.description.trim(),
+    productName: input.productName,
+    gradeName: input.gradeName,
+    weightGrams: input.weightGrams,
+    ratePaisa: input.ratePaisa,
+    rateUnit: input.rateUnit,
+    maundKgSnapshot: input.maundKgSnapshot,
     debitPaisa: input.type === 'debit' ? amt : 0,
     creditPaisa: input.type === 'credit' ? amt : 0,
     createdBy: input.createdBy,

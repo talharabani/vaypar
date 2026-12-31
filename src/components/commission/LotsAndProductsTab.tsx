@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -74,6 +75,8 @@ export function LotsAndProductsTab({
   const [lots, setLots] = useState<CommissionLot[]>([]);
   const [products, setProducts] = useState<CommissionProduct[]>([]);
   const [farmers, setFarmers] = useState<CommissionParty[]>([]);
+  const [stockSearch, setStockSearch] = useState('');
+  const [selectedCommodityFilter, setSelectedCommodityFilter] = useState<string | null>(null);
 
   // Buy / Add Stock Modal (Purchase from Farmer / Zamindar)
   const [stockModalOpen, setStockModalOpen] = useState(false);
@@ -275,12 +278,20 @@ export function LotsAndProductsTab({
       const paidPaisa = Math.max(0, toPaisa(parseFloat(paidNow || '0')));
       // If Farmer/Zamindar & purchase total > 0, credit Farmer Khata (and record Paid Now if > 0)
       if (supplierId && calc.raqamPaisa > 0) {
+        const remainingDena = Math.max(0, calc.raqamPaisa - paidPaisa);
         await commissionDb.addManualLedgerEntry(businessId, {
           partyId: supplierId,
           entryDate: lotDate,
           type: 'credit',
           amountPaisa: calc.raqamPaisa,
-          description: `Stock Purchase ${lot.slipNumber} — ${product.name} (${(calc.baqayaGrams / 1000).toLocaleString()} kg)`,
+          description: `Stock Purchase ${lot.slipNumber} — ${product.name} (${calc.saafiMaunds} Man ${calc.saafiKg} Kg · Paid ${formatPaisa(paidPaisa)} · Remaining ${formatPaisa(remainingDena)})`,
+          productName: product.name,
+          gradeName: lotGradeName,
+          weightGrams: calc.baqayaGrams,
+          ratePaisa,
+          rateUnit: 'maund',
+          maundKgSnapshot: maundKg,
+          slipNumber: lot.slipNumber,
           createdBy,
         });
         if (paidPaisa > 0) {
@@ -348,6 +359,41 @@ export function LotsAndProductsTab({
     }
   };
 
+  const commoditySummaries = useMemo(() => {
+    const map = new Map<string, { name: string; totalGrams: number; remainingGrams: number; totalBags: number; lotCount: number }>();
+    for (const lot of lots) {
+      const key = lot.productName.trim().toLowerCase();
+      const prev = map.get(key) || {
+        name: lot.productName,
+        totalGrams: 0,
+        remainingGrams: 0,
+        totalBags: 0,
+        lotCount: 0,
+      };
+      prev.totalGrams += lot.netGrams;
+      prev.remainingGrams += lot.remainingGrams;
+      prev.totalBags += lot.bagCount || 0;
+      prev.lotCount += 1;
+      map.set(key, prev);
+    }
+    return Array.from(map.values());
+  }, [lots]);
+
+  const filteredLots = useMemo(() => {
+    const q = stockSearch.trim().toLowerCase();
+    return lots.filter((lot) => {
+      if (selectedCommodityFilter && lot.productName.trim().toLowerCase() !== selectedCommodityFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (lot.supplierName || '').toLowerCase().includes(q) ||
+        lot.productName.toLowerCase().includes(q) ||
+        lot.slipNumber.toLowerCase().includes(q)
+      );
+    });
+  }, [lots, selectedCommodityFilter, stockSearch]);
+
   return (
     <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
@@ -361,44 +407,69 @@ export function LotsAndProductsTab({
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : (
         <View style={{ gap: 14 }}>
-          {/* 7 Separate Commodities Stock Cards */}
-          <Card style={styles.card}>
-            <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
-              {products.map((prod) => {
-                const prodLots = lots.filter((l) => l.productId === prod.id && l.remainingGrams > 0);
-                const totalGrams = prodLots.reduce((sum, l) => sum + l.remainingGrams, 0);
-                const totalBags = prodLots.reduce((sum, l) => sum + (l.bagCount || 0), 0);
-                const { maunds, kg } = fromGrams(totalGrams, maundKg);
-                return (
-                  <View
-                    key={prod.id}
-                    style={[styles.summaryTile, { borderColor: theme.border, backgroundColor: theme.background }]}
-                  >
-                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>{prod.name}</Text>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: totalGrams > 0 ? theme.primary : theme.textMuted, marginTop: 4 }}>
-                      {(totalGrams / 1000).toLocaleString('en-PK')} kg · {totalBags} bags
-                    </Text>
-                    <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
-                      {maunds} Man {kg} Kg · Rate: {formatPaisa(prod.ratePaisa)}/{prod.rateUnit}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </Card>
+          {/* Only Commodities With Added Stock */}
+          {commoditySummaries.length > 0 && (
+            <Card style={styles.card}>
+              <View style={[styles.summaryGrid, isDesktop && styles.summaryGridDesktop]}>
+                {commoditySummaries.map((item) => {
+                  const key = item.name.trim().toLowerCase();
+                  const isSelected = selectedCommodityFilter === key;
+                  const { maunds, kg } = fromGrams(item.remainingGrams, maundKg);
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => setSelectedCommodityFilter(isSelected ? null : key)}
+                      style={[
+                        styles.summaryTile,
+                        {
+                          borderColor: isSelected ? theme.primary : theme.border,
+                          backgroundColor: isSelected ? theme.primary + '12' : theme.background,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 }}>{item.name}</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: item.remainingGrams > 0 ? theme.primary : theme.textMuted, marginTop: 4 }}>
+                        {(item.remainingGrams / 1000).toLocaleString('en-PK')} kg · {item.totalBags} bags
+                      </Text>
+                      <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 2 }}>
+                        {maunds} Man {kg} Kg · {item.lotCount} {item.lotCount === 1 ? 'purchase' : 'purchases'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </Card>
+          )}
+
+          {/* Zamindar / Commodity Search */}
+          {lots.length > 0 && (
+            <Card style={styles.card}>
+              <TextInput
+                value={stockSearch}
+                onChangeText={setStockSearch}
+                placeholder="Search by Zamindar name, commodity, or slip #..."
+                placeholderTextColor={theme.textMuted}
+                style={[styles.searchInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.background }]}
+              />
+            </Card>
+          )}
 
           {/* Stock Entries History */}
-          {lots.length === 0 ? (
+          {filteredLots.length === 0 ? (
             <Card style={styles.emptyCard}>
               <Ionicons name="cube-outline" size={38} color={theme.textMuted} />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>No Stock Purchases Yet</Text>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                {lots.length === 0 ? 'No Stock Purchases Yet' : 'No Matching Stock Entries'}
+              </Text>
               <Text style={{ color: theme.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 4 }}>
-                Tap "+ Buy / Add Stock" to record a purchase from a Farmer / Zamindar.
+                {lots.length === 0
+                  ? 'Tap "+ Buy / Add Stock" to record a purchase from a Farmer / Zamindar.'
+                  : 'Try clearing the search or commodity filter.'}
               </Text>
             </Card>
           ) : (
             <View style={[styles.lotList, isDesktop && styles.lotListDesktop]}>
-              {lots.map((lot) => (
+              {filteredLots.map((lot) => (
                 <Card key={lot.id} style={[styles.lotCard, isDesktop && styles.lotCardDesktop]}>
                   <View style={styles.lotHeader}>
                     <View>
@@ -411,9 +482,22 @@ export function LotsAndProductsTab({
                       {lot.bagCount} bags
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 12, color: theme.textSecondary, marginTop: 4 }}>
-                    Zamindar / Supplier: <Text style={{ fontWeight: '700', color: theme.text }}>{lot.supplierName || 'Direct'}</Text>
-                  </Text>
+                  <TouchableOpacity
+                    disabled={!lot.supplierName}
+                    onPress={() => {
+                      if (lot.supplierName) {
+                        router.push(`/commission/khata?party=${encodeURIComponent(lot.supplierName)}` as any);
+                      }
+                    }}
+                    style={{ marginTop: 4 }}
+                  >
+                    <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                      Zamindar / Supplier:{' '}
+                      <Text style={{ fontWeight: '800', color: lot.supplierName ? theme.primary : theme.text }}>
+                        {lot.supplierName || 'Direct'}
+                      </Text>
+                    </Text>
+                  </TouchableOpacity>
                   <View style={[styles.weightBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
                     <View style={styles.weightCol}>
                       <Text style={{ fontSize: 10, color: theme.textMuted }}>PURCHASED</Text>
@@ -426,7 +510,15 @@ export function LotsAndProductsTab({
                       </Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                    {lot.supplierName ? (
+                      <Button
+                        title="Khata"
+                        size="small"
+                        variant="outline"
+                        onPress={() => router.push(`/commission/khata?party=${encodeURIComponent(lot.supplierName)}` as any)}
+                      />
+                    ) : null}
                     <Button
                       title="Parchi"
                       size="small"
@@ -873,6 +965,7 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   smallChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
   card: { padding: 16 },
+  searchInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
   summaryGrid: { gap: 10 },
   summaryGridDesktop: { flexDirection: 'row', flexWrap: 'wrap' },
   summaryTile: { padding: 12, borderRadius: 10, borderWidth: 1, minWidth: 210, flex: 1 },
