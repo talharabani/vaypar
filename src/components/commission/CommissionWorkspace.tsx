@@ -269,7 +269,7 @@ export function CommissionWorkspace({ fixedTab }: { fixedTab?: CommissionTab }) 
             {language === 'bilingual' && currentTabMeta ? ` · ${currentTabMeta.labelUr}` : ''}
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            {user?.businessName || 'Mandi Workspace'} · 1 Maund = {settings?.maundKg ?? 40} kg
+            {user?.businessName || 'Mandi Workspace'}
           </Text>
         </View>
       </View>

@@ -371,8 +371,8 @@ export function KhataTab({
   };
 
   const formatBalanceLabel = (balPaisa: number) => {
-    if (balPaisa > 0) return `${formatPaisa(balPaisa)} · To Receive (Lena)`;
-    if (balPaisa < 0) return `${formatPaisa(Math.abs(balPaisa))} · To Pay (Dena)`;
+    if (balPaisa > 0) return `${formatPaisa(balPaisa)} · Lena`;
+    if (balPaisa < 0) return `${formatPaisa(Math.abs(balPaisa))} · Dena`;
     return 'Rs 0 · Settled';
   };
 
@@ -574,7 +574,7 @@ export function KhataTab({
 
             <View style={styles.actionRow}>
               <Button
-                title="+ Peshgi / Advance"
+                title="+ Peshgi"
                 size="small"
                 onPress={() => {
                   setPayDirection('advance_peshgi');
@@ -582,7 +582,7 @@ export function KhataTab({
                 }}
               />
               <Button
-                title="Payment (Wasooli / Adaigi)"
+                title="Payment"
                 size="small"
                 variant="outline"
                 onPress={() => {
@@ -611,7 +611,7 @@ export function KhataTab({
                 entryTypeFilter === 'payment' && { borderColor: theme.danger, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM / CASH & PESHGI</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NAAM</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.danger, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalDebitPaisa)}
               </Text>
@@ -623,7 +623,7 @@ export function KhataTab({
                 entryTypeFilter === 'settlement' && { borderColor: theme.success, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA / MAAL & WASOOLI</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>JAMA</Text>
               <Text style={{ fontSize: 17, fontWeight: '800', color: theme.success, marginTop: 4 }}>
                 {formatPaisa(summaryTotals.totalCreditPaisa)}
               </Text>
@@ -635,7 +635,7 @@ export function KhataTab({
                 entryTypeFilter === 'all' && { borderColor: theme.primary, borderWidth: 2 },
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>NET KHATA BALANCE</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>BALANCE</Text>
               <Text
                 style={{
                   fontSize: 17,
