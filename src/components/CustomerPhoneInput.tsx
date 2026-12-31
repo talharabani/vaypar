@@ -129,9 +129,19 @@ export function CustomerPhoneInput({
           ]}
           value={value}
           onChangeText={(text) => {
-            // Keep digits, spaces, hyphens
-            const clean = text.replace(/[^0-9\s-]/g, '');
-            onChangeText(clean);
+            const hasPlus = text.trimStart().startsWith('+');
+            const digits = text.replace(/[^0-9]/g, '');
+            if (activeCode === '+92') {
+              if (hasPlus) {
+                onChangeText(`+${digits.slice(0, 12)}`);
+              } else if (digits.startsWith('0')) {
+                onChangeText(digits.slice(0, 11));
+              } else {
+                onChangeText(digits.slice(0, 10));
+              }
+            } else {
+              onChangeText((hasPlus ? '+' : '') + digits.slice(0, 15));
+            }
           }}
           placeholder={countryItem.placeholder}
           placeholderTextColor={theme.textSecondary + '75'}

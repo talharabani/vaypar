@@ -13,9 +13,21 @@ export function sanitizeDigits(text: string): string {
   return text.replace(/[^0-9]/g, '');
 }
 
-/** Allow digits and standard phone formatting characters. */
+/** Enforce Pakistani phone format & length (03XXXXXXXXX max 11 digits, +923XXXXXXXXX max 13 chars). */
 export function sanitizePhone(text: string): string {
-  return text.replace(/[^0-9+\-()\s]/g, '');
+  const trimmed = text.trimStart();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (hasPlus) {
+    return `+${digits.slice(0, 12)}`;
+  }
+  if (digits.startsWith('92')) {
+    return digits.slice(0, 12);
+  }
+  if (digits.startsWith('0')) {
+    return digits.slice(0, 11);
+  }
+  return digits.slice(0, 10);
 }
 
 /** Automatically sanitize input based on keyboardType. */

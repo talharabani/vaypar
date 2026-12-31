@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../hooks/use-theme';
 import { sanitizeByKeyboardType, sanitizeDecimal, sanitizeDigits, sanitizePhone } from '../utils/inputSanitizers';
+import { validateCustomerPhone } from '../utils/phoneUtils';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -66,12 +67,20 @@ export function Input({
   const showPasswordToggle = secureTextEntry;
   const isSecure = secureTextEntry && !isPasswordVisible;
 
+  const isPhoneInput = inputModeFilter === 'phone' || rest.keyboardType === 'phone-pad';
+  const rawVal = rest.value !== undefined && rest.value !== null ? String(rest.value).trim() : '';
+  const autoPhoneError =
+    !error && isPhoneInput && !isFocused && rawVal.length > 0
+      ? validateCustomerPhone(rawVal, '+92').error
+      : undefined;
+  const effectiveError = error || autoPhoneError;
+
   const isDark = theme.cardShadow === '#0F0E0D';
   const shadowDark = theme.cardShadow;
   const shadowLight = isDark ? '#23201E' : '#FFFFFF';
 
   const getWebShadow = () => {
-    if (error) return `0 0 0 3px ${theme.danger}30`;
+    if (effectiveError) return `0 0 0 3px ${theme.danger}30`;
     if (isFocused) return `0 0 0 3px ${theme.primary}30`;
     return 'none';
   };
@@ -83,7 +92,7 @@ export function Input({
           style={[
             styles.label, 
             { 
-              color: error 
+              color: effectiveError 
                 ? theme.danger 
                 : isFocused 
                   ? theme.primary 
@@ -99,7 +108,7 @@ export function Input({
           styles.inputContainer,
           { 
             backgroundColor: theme.background,
-            borderColor: error 
+            borderColor: effectiveError 
               ? theme.danger 
               : isFocused 
                 ? theme.primary 
@@ -143,9 +152,9 @@ export function Input({
           </TouchableOpacity>
         )}
       </View>
-      {error && (
+      {effectiveError && (
         <Text style={[styles.error, { color: theme.danger }]}>
-          {error}
+          {effectiveError}
         </Text>
       )}
     </View>

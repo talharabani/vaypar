@@ -46,6 +46,7 @@ import {
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { Input } from '../Input';
+import { validateCustomerPhone } from '../../utils/phoneUtils';
 
 export function LotsAndProductsTab({
   businessId,
@@ -100,6 +101,7 @@ export function LotsAndProductsTab({
   const [payMethod, setPayMethod] = useState<CommissionPaymentMethod>('cash');
   const [vehicleNo, setVehicleNo] = useState('');
   const [notes, setNotes] = useState('');
+  const [stockFormError, setStockFormError] = useState<string | null>(null);
   const [stockSlipPreview, setStockSlipPreview] = useState<StockInPurchaseSlipData | null>(null);
 
   // Adjustment Modal
@@ -154,6 +156,7 @@ export function LotsAndProductsTab({
     setPayMethod('cash');
     setVehicleNo('');
     setNotes('');
+    setStockFormError(null);
     setStockModalOpen(true);
   }, [activeGrades]);
 
@@ -204,13 +207,27 @@ export function LotsAndProductsTab({
   });
 
   const handleSaveStock = async () => {
+    setStockFormError(null);
     const cleanJins = jinsName.trim();
     if (!cleanJins) {
-      Alert.alert('Jins Name Required', 'Please enter the Jins / commodity name (e.g. Basmati Paddy, Cotton).');
+      const msg = 'Please enter the Jins / Commodity Name (e.g. Basmati Paddy, Cotton).';
+      setStockFormError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Jins Name Required', msg);
       return;
     }
+    if (farmerPhone.trim()) {
+      const phoneCheck = validateCustomerPhone(farmerPhone, '+92');
+      if (!phoneCheck.isValid) {
+        const msg = phoneCheck.error || 'Enter a valid Pakistani phone number (e.g. 0300-1234567).';
+        setStockFormError(msg);
+        if (Platform.OS !== 'web') Alert.alert('Invalid Phone', msg);
+        return;
+      }
+    }
     if (calc.baqayaGrams <= 0) {
-      Alert.alert('Invalid Weight', 'Baqaya Wazan must be greater than 0 kg.');
+      const msg = 'Baqaya Wazan must be greater than 0 kg.';
+      setStockFormError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Invalid Weight', msg);
       return;
     }
 
@@ -302,9 +319,7 @@ export function LotsAndProductsTab({
         }
       }
 
-      setStockModalOpen(false);
-      await loadData();
-      setStockSlipPreview({
+      const previewPayload: StockInPurchaseSlipData = {
         slipNumber: lot.slipNumber,
         lotDate,
         supplierName: supplierName || 'Own Stock',
@@ -324,9 +339,16 @@ export function LotsAndProductsTab({
         remainingDenaPaisa: Math.max(0, calc.raqamPaisa - paidPaisa),
         vehicleNumber: vehicleNo.trim(),
         notes: notes.trim(),
-      });
+      };
+      setStockModalOpen(false);
+      await loadData();
+      setTimeout(() => {
+        setStockSlipPreview(previewPayload);
+      }, 60);
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to save stock.');
+      const msg = err?.message || 'Failed to save stock.';
+      setStockFormError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Error', msg);
     }
   };
 
@@ -782,6 +804,12 @@ export function LotsAndProductsTab({
               </View>
             </ScrollView>
 
+            {stockFormError && (
+              <View style={{ backgroundColor: theme.danger + '15', borderColor: theme.danger, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{stockFormError}</Text>
+              </View>
+            )}
+
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setStockModalOpen(false)} style={{ flex: 1 }} />
               <Button title="Save Stock Purchase" onPress={handleSaveStock} style={{ flex: 1 }} />
@@ -852,6 +880,12 @@ export function LotsAndProductsTab({
               </View>
               <Input label="Reason (Required)" value={adjReason} onChangeText={setAdjReason} placeholder="e.g. Moisture loss" />
             </ScrollView>
+            {stockFormError && (
+              <View style={{ backgroundColor: theme.danger + '15', borderColor: theme.danger, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{stockFormError}</Text>
+              </View>
+            )}
+
             <View style={styles.modalFooter}>
               <Button title="Cancel" variant="outline" onPress={() => setAdjModalLot(null)} style={{ flex: 1 }} />
               <Button title="Apply Adjustment" onPress={handleSaveAdjustment} style={{ flex: 1 }} />
@@ -918,6 +952,12 @@ export function LotsAndProductsTab({
                 </ScrollView>
               );
             })()}
+            {stockFormError && (
+              <View style={{ backgroundColor: theme.danger + '15', borderColor: theme.danger, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                <Text style={{ color: theme.danger, fontSize: 12.5, fontWeight: '700' }}>{stockFormError}</Text>
+              </View>
+            )}
+
             <View style={styles.modalFooter}>
               <Button
                 title="Thermal Parchi"
