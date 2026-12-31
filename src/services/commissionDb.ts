@@ -448,6 +448,7 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
   if (existing) return existing;
   const task = (async () => {
     await initCommissionTables();
+    await restoreCommissionFromWebIfEmpty(businessId);
     const db = await getDB();
     const now = new Date().toISOString();
 
@@ -575,6 +576,153 @@ export async function ensureCommissionDefaults(businessId: string): Promise<void
   });
   defaultsPromises.set(businessId, task);
   return task;
+}
+
+// ─── Web localStorage Backup & Restore (survives F5 even if wa-sqlite resets) ─
+const WEB_BACKUP_PREFIX = 'vaypar_comm_v1_';
+
+async function snapshotCommissionToWeb(businessId: string): Promise<void> {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const db = await getDB();
+    const [settings, parties, products, lots, sales, payments, ledger, bankTxs] = await Promise.all([
+      db.getFirstAsync('SELECT * FROM commission_settings WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_parties WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_products WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_lots WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_sales WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_payments WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_ledger_entries WHERE businessId = ?', [businessId]),
+      db.getAllAsync('SELECT * FROM commission_bank_transactions WHERE businessId = ?', [businessId]),
+    ]);
+    window.localStorage.setItem(
+      `${WEB_BACKUP_PREFIX}${businessId}`,
+      JSON.stringify({ settings, parties, products, lots, sales, payments, ledger, bankTxs })
+    );
+  } catch (e) {
+    console.warn('[CommissionDb] Web snapshot warning:', e);
+  }
+}
+
+async function restoreCommissionFromWebIfEmpty(businessId: string): Promise<void> {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(`${WEB_BACKUP_PREFIX}${businessId}`);
+    if (!raw) return;
+    const db = await getDB();
+    const [lotRow, partyRow] = await Promise.all([
+      db.getFirstAsync<{ c: number }>('SELECT COUNT(*) as c FROM commission_lots WHERE businessId = ?', [businessId]),
+      db.getFirstAsync<{ c: number }>('SELECT COUNT(*) as c FROM commission_parties WHERE businessId = ?', [businessId]),
+    ]);
+    if ((lotRow?.c ?? 0) > 0 || (partyRow?.c ?? 0) > 0) return;
+
+    const data = JSON.parse(raw);
+    if (data.settings) {
+      const s = data.settings;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO commission_settings (
+          businessId, maundKg, language, slipHeader, slipFooter, slipLogoUri,
+          stockInPrefix, salePrefix, paymentPrefix, settlementPrefix,
+          nextStockInNumber, nextSaleNumber, nextPaymentNumber, nextSettlementNumber,
+          bardanaGramsPerBag, plasticBardanaGramsPerBag, mazdooriGramsPerBag, nextHawalaNumber, roundingRule, lastUpdated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          s.businessId, s.maundKg ?? 40, s.language ?? 'en', s.slipHeader ?? '', s.slipFooter ?? '', s.slipLogoUri ?? '',
+          s.stockInPrefix ?? 'IN-', s.salePrefix ?? 'SL-', s.paymentPrefix ?? 'PM-', s.settlementPrefix ?? 'ST-',
+          s.nextStockInNumber ?? 1, s.nextSaleNumber ?? 1, s.nextPaymentNumber ?? 1, s.nextSettlementNumber ?? 1,
+          s.bardanaGramsPerBag ?? 2250, s.plasticBardanaGramsPerBag ?? 1250, s.mazdooriGramsPerBag ?? 500, s.nextHawalaNumber ?? 1,
+          s.roundingRule ?? 'half_up_paisa', s.lastUpdated ?? new Date().toISOString(),
+        ]
+      );
+    }
+    for (const p of data.parties || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_parties (
+          id, businessId, accountNumber, name, phone, village, role, openingBalancePaisa, balancePaisa, notes, dueDate, active, lastUpdated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [p.id, p.businessId, p.accountNumber, p.name, p.phone ?? '', p.village ?? '', p.role ?? 'both', p.openingBalancePaisa ?? 0, p.balancePaisa ?? 0, p.notes ?? '', p.dueDate ?? '', p.active ?? 1, p.lastUpdated ?? '']
+      );
+    }
+    for (const pr of data.products || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_products (
+          id, businessId, name, category, defaultGradeId, defaultGradeName, trackingMode, ratePaisa, rateUnit, minStockGrams, notes, active, lastUpdated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [pr.id, pr.businessId, pr.name, pr.category ?? 'Grain', pr.defaultGradeId ?? '', pr.defaultGradeName ?? 'A', pr.trackingMode ?? 'weight', pr.ratePaisa ?? 0, pr.rateUnit ?? 'maund', pr.minStockGrams ?? 0, pr.notes ?? '', pr.active ?? 1, pr.lastUpdated ?? '']
+      );
+    }
+    for (const l of data.lots || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_lots (
+          id, businessId, slipNumber, lotDate, supplierId, supplierName, productId, productName, gradeId, gradeName, ownership, trackingMode,
+          grossGrams, bagCount, bardanaDeductionGrams, kattDeductionGrams, mazdooriDeductionGrams, bagType, netGrams, remainingGrams,
+          purchaseRatePaisa, purchaseRateUnit, vehicleNumber, notes, createdAt, lastUpdated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          l.id, l.businessId, l.slipNumber, l.lotDate, l.supplierId ?? '', l.supplierName ?? '', l.productId, l.productName,
+          l.gradeId ?? '', l.gradeName ?? 'A', l.ownership ?? 'own', l.trackingMode ?? 'weight',
+          l.grossGrams, l.bagCount ?? 0, l.bardanaDeductionGrams ?? 0, l.kattDeductionGrams ?? 0, l.mazdooriDeductionGrams ?? 0,
+          l.bagType ?? 'jute', l.netGrams, l.remainingGrams, l.purchaseRatePaisa ?? 0, l.purchaseRateUnit ?? 'maund',
+          l.vehicleNumber ?? '', l.notes ?? '', l.createdAt, l.lastUpdated,
+        ]
+      );
+    }
+    for (const sl of data.sales || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_sales (
+          id, businessId, slipNumber, hawalaNumber, settlementSlipNumber, saleDate, lotId, lotSlipNumber, ownership,
+          buyerId, buyerName, buyerPhone, farmerId, farmerName, productId, productName, gradeName,
+          weightGrams, maundKgSnapshot, ratePaisa, rateUnit, grossAmountPaisa,
+          buyerChargesPaisa, farmerChargesPaisa, shopChargesPaisa, buyerTotalPaisa, farmerNetPaisa,
+          commissionIncomePaisa, paidAmountPaisa, balancePaisa, paymentMethod, notes,
+          bagCount, bagType, kaantaGrams, bardanaGrams, mazdooriGrams, kaatGrams, extraChargeLabel, extraChargePaisa,
+          reversed, createdBy, createdAt, lastUpdated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          sl.id, sl.businessId, sl.slipNumber, sl.hawalaNumber ?? '', sl.settlementSlipNumber ?? '', sl.saleDate, sl.lotId, sl.lotSlipNumber ?? '', sl.ownership ?? 'own',
+          sl.buyerId ?? '', sl.buyerName, sl.buyerPhone ?? '', sl.farmerId ?? '', sl.farmerName ?? '', sl.productId ?? '', sl.productName, sl.gradeName ?? 'A',
+          sl.weightGrams, sl.maundKgSnapshot ?? 40, sl.ratePaisa, sl.rateUnit ?? 'maund', sl.grossAmountPaisa,
+          sl.buyerChargesPaisa ?? 0, sl.farmerChargesPaisa ?? 0, sl.shopChargesPaisa ?? 0, sl.buyerTotalPaisa, sl.farmerNetPaisa ?? 0,
+          sl.commissionIncomePaisa ?? 0, sl.paidAmountPaisa ?? 0, sl.balancePaisa ?? 0, sl.paymentMethod ?? 'cash', sl.notes ?? '',
+          sl.bagCount ?? 0, sl.bagType ?? 'jute', sl.kaantaGrams ?? 0, sl.bardanaGrams ?? 0, sl.mazdooriGrams ?? 0, sl.kaatGrams ?? 0, sl.extraChargeLabel ?? '', sl.extraChargePaisa ?? 0,
+          sl.reversed ?? 0, sl.createdBy ?? '', sl.createdAt, sl.lastUpdated ?? sl.createdAt,
+        ]
+      );
+    }
+    for (const pm of data.payments || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_payments (
+          id, businessId, slipNumber, paymentDate, partyId, partyName, direction, amountPaisa, paymentMethod, referenceNo, notes, reversed, createdBy, createdAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [pm.id, pm.businessId, pm.slipNumber, pm.paymentDate, pm.partyId, pm.partyName, pm.direction, pm.amountPaisa, pm.paymentMethod, pm.referenceNo ?? '', pm.notes ?? '', pm.reversed ?? 0, pm.createdBy ?? '', pm.createdAt]
+      );
+    }
+    for (const le of data.ledger || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_ledger_entries (
+          id, businessId, partyId, entryNumber, entryDate, entryType, referenceId, slipNumber, description,
+          productName, gradeName, weightGrams, maundKgSnapshot, ratePaisa, rateUnit, debitPaisa, creditPaisa,
+          runningBalancePaisa, isReversal, reversedEntryId, reversalReason, reversedBy, reversedAt, createdBy, createdAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          le.id, le.businessId, le.partyId, le.entryNumber, le.entryDate, le.entryType, le.referenceId ?? '', le.slipNumber ?? '',
+          le.description, le.productName ?? '', le.gradeName ?? '', le.weightGrams ?? 0, le.maundKgSnapshot ?? 40,
+          le.ratePaisa ?? 0, le.rateUnit ?? 'maund', le.debitPaisa ?? 0, le.creditPaisa ?? 0, le.runningBalancePaisa ?? 0,
+          le.isReversal ?? 0, le.reversedEntryId ?? '', le.reversalReason ?? '', le.reversedBy ?? '', le.reversedAt ?? '', le.createdBy ?? '', le.createdAt,
+        ]
+      );
+    }
+    for (const bt of data.bankTxs || []) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO commission_bank_transactions (
+          id, businessId, txDate, direction, channel, amountPaisa, description, referenceNo, createdBy, createdAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [bt.id, bt.businessId, bt.txDate, bt.direction, bt.channel, bt.amountPaisa, bt.description ?? '', bt.referenceNo ?? '', bt.createdBy ?? '', bt.createdAt]
+      );
+    }
+  } catch (e) {
+    console.warn('[CommissionDb] Web restore warning:', e);
+  }
 }
 
 // ─── Settings CRUD ───────────────────────────────────────────────────────────
@@ -822,6 +970,7 @@ export async function setPartyDueDate(
     'UPDATE commission_parties SET dueDate = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
     [dueDate.trim(), new Date().toISOString(), partyId, businessId]
   );
+  await snapshotCommissionToWeb(businessId);
 }
 
 export async function getPartyById(businessId: string, partyId: string): Promise<CommissionParty | null> {
@@ -1173,6 +1322,7 @@ export async function createLot(
     'UPDATE commission_settings SET nextStockInNumber = ?, lastUpdated = ? WHERE businessId = ?',
     [slipSeq + 1, now, businessId]
   );
+  await snapshotCommissionToWeb(businessId);
 
   return {
     id,
@@ -1240,6 +1390,7 @@ export async function recordLotAdjustment(
     'UPDATE commission_lots SET remainingGrams = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
     [nextRemaining, now, input.lotId, businessId]
   );
+  await snapshotCommissionToWeb(businessId);
 
   return { ...lot, remainingGrams: nextRemaining, lastUpdated: now };
 }
@@ -1479,6 +1630,7 @@ async function postLedgerEntry(
     'UPDATE commission_parties SET balancePaisa = ?, lastUpdated = ? WHERE id = ? AND businessId = ?',
     [nextBalance, now, input.partyId, businessId]
   );
+  await snapshotCommissionToWeb(businessId);
 
   return {
     id,
@@ -1752,6 +1904,7 @@ export async function createSale(
      WHERE businessId = ?`,
     [saleSeq + 1, isConsignment ? settlementSeq + 1 : settlementSeq, hawalaSeq + 1, now, businessId]
   );
+  await snapshotCommissionToWeb(businessId);
 
   const sale: CommissionSale = {
     id: saleId,
