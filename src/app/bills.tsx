@@ -87,6 +87,16 @@ export default function BillsScreen() {
   const [commissionLots, setCommissionLots] = useState<commissionDb.CommissionLot[]>([]);
   const [commissionMaundKg, setCommissionMaundKg] = useState(40);
   const [selectedWeightUnit, setSelectedWeightUnit] = useState<'kg' | 'maund' | 'ton'>('maund');
+  const [mandiSerialNo, setMandiSerialNo] = useState('');
+  const [mandiBags, setMandiBags] = useState('');
+  const [mandiBagType, setMandiBagType] = useState<'jute' | 'plastic'>('jute');
+  const [mandiKaantaKg, setMandiKaantaKg] = useState('');
+  const [mandiBardanaKg, setMandiBardanaKg] = useState('0');
+  const [mandiMazdooriKg, setMandiMazdooriKg] = useState('0');
+  const [mandiKaatKg, setMandiKaatKg] = useState('0');
+  const [mandiBardanaPerBagKg, setMandiBardanaPerBagKg] = useState(2.25);
+  const [mandiPlasticPerBagKg, setMandiPlasticPerBagKg] = useState(1.25);
+  const [mandiMazdooriPerBagKg, setMandiMazdooriPerBagKg] = useState(0.5);
 
   // Search History State
   const [historySearch, setHistorySearch] = useState('');
@@ -475,6 +485,9 @@ export default function BillsScreen() {
         ]);
         setCommissionLots(lots);
         setCommissionMaundKg(sett.maundKg || 40);
+        setMandiBardanaPerBagKg((sett.bardanaGramsPerBag ?? 2250) / 1000);
+        setMandiPlasticPerBagKg((sett.plasticBardanaGramsPerBag ?? 1250) / 1000);
+        setMandiMazdooriPerBagKg((sett.mazdooriGramsPerBag ?? 500) / 1000);
       } catch (e) {
         console.warn('Failed to load commission stock in POS:', e);
       }
@@ -844,6 +857,9 @@ export default function BillsScreen() {
     }
 
     // Reset picker states
+    if (categoryId === 'commission_shop' && prodAny._isCommissionStock && !mandiKaantaKg.trim()) {
+      setMandiKaantaKg(String(Number((requestedGrams / 1000).toFixed(2))));
+    }
     setSelectedProduct(null);
     setSelectedQty('1');
     setSelectedPrice('0');
@@ -1134,6 +1150,21 @@ export default function BillsScreen() {
           } catch {}
         }
 
+        const mandiKaantaVal = parseFloat(mandiKaantaKg || '0') || 0;
+        const mandiBardanaVal = parseFloat(mandiBardanaKg || '0') || 0;
+        const mandiMazdooriVal = parseFloat(mandiMazdooriKg || '0') || 0;
+        const mandiKaatVal = parseFloat(mandiKaatKg || '0') || 0;
+        const mandiBaqayaVal = Math.max(0, Number((mandiKaantaVal - mandiBardanaVal - mandiMazdooriVal - mandiKaatVal).toFixed(2)));
+        const saafiManVal = Math.floor(mandiBaqayaVal / (commissionMaundKg || 40));
+        const saafiRemKgVal = Number((mandiBaqayaVal % (commissionMaundKg || 40)).toFixed(2));
+        const paidNowForSlip =
+          categoryId === 'commission_shop' && targetPaymentType === 'credit'
+            ? Math.min(invoiceTotals.total, Math.max(0, parseFloat(creditPaidNow || '0') || 0))
+            : targetPaymentType === 'credit'
+              ? 0
+              : invoiceTotals.total;
+        const remainingForSlip = Math.max(0, invoiceTotals.total - paidNowForSlip);
+
         const mockInvoice: sqlite.Invoice = {
           id: newInvoiceId,
           userId: user?.id || 'temp',
@@ -1148,7 +1179,24 @@ export default function BillsScreen() {
           paymentMethod: targetPaymentType,
           customerBalance: updatedKhataBalance,
           createdAt: now,
-          lastUpdated: now
+          lastUpdated: now,
+          ...(categoryId === 'commission_shop'
+            ? {
+                mandiDetails: {
+                  serialNumber: mandiSerialNo.trim() || undefined,
+                  bags: parseInt(mandiBags || '0', 10) || 0,
+                  bagType: mandiBagType,
+                  kaantaKg: mandiKaantaVal,
+                  bardanaKg: mandiBardanaVal,
+                  mazdooriKg: mandiMazdooriVal,
+                  kaatKg: mandiKaatVal,
+                  baqayaKg: mandiBaqayaVal,
+                  saafiStr: `${saafiManVal} Man ${saafiRemKgVal} Kg`,
+                  paidNow: paidNowForSlip,
+                  remainingToKhata: remainingForSlip,
+                },
+              }
+            : {}),
         } as any;
 
         const mockItems: sqlite.InvoiceItem[] = invoiceItems.map((item, idx) => ({
@@ -1171,6 +1219,12 @@ export default function BillsScreen() {
         setCustomItemPrice('');
         setCustomItemQty('1');
         setBillingPaymentType('cash');
+        setMandiSerialNo('');
+        setMandiBags('');
+        setMandiKaantaKg('');
+        setMandiBardanaKg('0');
+        setMandiMazdooriKg('0');
+        setMandiKaatKg('0');
         
         // Navigate to History Tab
         setActiveTab('history');
@@ -1795,6 +1849,103 @@ export default function BillsScreen() {
                 )}
               </View>
 
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
+
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
                   <Input
@@ -2018,6 +2169,103 @@ export default function BillsScreen() {
                 </View>
               </View>
 
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
+
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
                   <Input
@@ -2199,6 +2447,103 @@ export default function BillsScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
 
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
@@ -2654,6 +2999,103 @@ export default function BillsScreen() {
                 />
               </View>
 
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
+
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
                   <Input
@@ -2694,6 +3136,103 @@ export default function BillsScreen() {
                   keyboardType="numeric"
                 />
               </View>
+
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
 
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
@@ -2741,6 +3280,103 @@ export default function BillsScreen() {
                 <Text style={{ fontWeight: '700', color: theme.text }}>Total Deal Cost:</Text>
                 <Text style={{ fontWeight: '700', color: theme.primary }}>PKR {emiCalc.finalCost.toFixed(2)}</Text>
               </View>
+
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
 
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
@@ -2791,6 +3427,103 @@ export default function BillsScreen() {
                   containerStyle={styles.searchInputContainer}
                 />
               </View>
+
+              {categoryId === 'commission_shop' && (
+                <View style={{ marginTop: 14, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text, marginBottom: 8 }}>
+                    Mandi Parchi / Weight & Deductions
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Serial / Hawala #"
+                        value={mandiSerialNo}
+                        onChangeText={setMandiSerialNo}
+                        placeholder="Auto / e.g. 362"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Input
+                        label="Tadaad Bori (Bags)"
+                        value={mandiBags}
+                        onChangeText={(txt) => {
+                          setMandiBags(txt);
+                          const bagsNum = parseFloat(txt || '0') || 0;
+                          const perBag = mandiBagType === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                          setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                          setMandiMazdooriKg(Number((bagsNum * mandiMazdooriPerBagKg).toFixed(2)).toString());
+                        }}
+                        keyboardType="number-pad"
+                        placeholder="0"
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary, marginBottom: 6 }}>Bag Type</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['jute', 'plastic'] as const).map((bt) => (
+                          <TouchableOpacity
+                            key={bt}
+                            onPress={() => {
+                              setMandiBagType(bt);
+                              const bagsNum = parseFloat(mandiBags || '0') || 0;
+                              const perBag = bt === 'jute' ? mandiBardanaPerBagKg : mandiPlasticPerBagKg;
+                              setMandiBardanaKg(Number((bagsNum * perBag).toFixed(2)).toString());
+                            }}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 9,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              alignItems: 'center',
+                              backgroundColor: mandiBagType === bt ? theme.primary : theme.background,
+                              borderColor: mandiBagType === bt ? theme.primary : theme.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: mandiBagType === bt ? '#FFF' : theme.text }}>
+                              {bt === 'jute' ? 'Jute' : 'Plastic'}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaanta Weight (kg)" value={mandiKaantaKg} onChangeText={setMandiKaantaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Bardana Kaat (kg)" value={mandiBardanaKg} onChangeText={setMandiBardanaKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Mazdoori (kg)" value={mandiMazdooriKg} onChangeText={setMandiMazdooriKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Input label="Kaat (kg)" value={mandiKaatKg} onChangeText={setMandiKaatKg} keyboardType="numeric" placeholder="0" />
+                    </View>
+                  </View>
+
+                  {(() => {
+                    const k = parseFloat(mandiKaantaKg || '0') || 0;
+                    const b = parseFloat(mandiBardanaKg || '0') || 0;
+                    const m = parseFloat(mandiMazdooriKg || '0') || 0;
+                    const c = parseFloat(mandiKaatKg || '0') || 0;
+                    const baq = Math.max(0, Number((k - b - m - c).toFixed(2)));
+                    const man = Math.floor(baq / (commissionMaundKg || 40));
+                    const rem = Number((baq % (commissionMaundKg || 40)).toFixed(2));
+                    return (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: 10, borderRadius: 8, backgroundColor: theme.primary + '12', borderWidth: 1, borderColor: theme.primary + '30' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                          Baqaya Weight: <Text style={{ color: theme.text, fontWeight: '800' }}>{baq.toLocaleString('en-PK')} kg</Text>
+                        </Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.primary }}>
+                          Saafi: {man} Man {rem} Kg
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+              )}
 
               {categoryId === 'commission_shop' && billingPaymentType === 'credit' && (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>

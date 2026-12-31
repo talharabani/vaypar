@@ -90,6 +90,7 @@ export function generateThermalReceipt(
   const customer = invoice.customerName || 'Walk-In';
   const totalQty = items.reduce((sum, it) => sum + (it.quantity || 1), 0);
   const taxId = (business as any).taxNumber || (business as any).ntnNumber || (business as any).gstin || '';
+  const mandi = (invoice as any).mandiDetails;
   const isFoodBiz = isFoodBusiness(business.businessCategory);
 
   // 1. Initialize Printer
@@ -131,6 +132,9 @@ export function generateThermalReceipt(
   // 5. Metadata (business-aware: dine-in/tables only for food businesses)
   addLine(`Date: ${dateStr}  Time: ${timeStr}`, COMMANDS.ALIGN_LEFT);
   addLine(`Order No: #${orderNumber}`, COMMANDS.ALIGN_LEFT);
+  if (mandi?.serialNumber) {
+    addLine(`Serial / Hawala: ${mandi.serialNumber}`, COMMANDS.ALIGN_LEFT);
+  }
   if (isFoodBiz) {
     const foodType = tableNo ? `Dine In: Table ${tableNo}` : `Order: ${orderType.substring(0, 10)}`;
     addLine(`${foodType.padEnd(16, ' ')} Token: ${tokenNo}`, COMMANDS.ALIGN_LEFT);
@@ -170,6 +174,18 @@ export function generateThermalReceipt(
   }
 
   // 9. Grand Total (Bold, aligned right)
+  if (mandi && (mandi.kaantaKg > 0 || mandi.bags > 0 || mandi.baqayaKg > 0)) {
+    addLine('--------------------------------', COMMANDS.ALIGN_LEFT);
+    if (mandi.bags > 0) addLine(`Tadaad Bori:   ${mandi.bags} (${mandi.bagType === 'plastic' ? 'Plastic' : 'Jute'})`, COMMANDS.ALIGN_LEFT);
+    addLine(`Kaanta Wazan:  ${mandi.kaantaKg} kg`, COMMANDS.ALIGN_LEFT);
+    if (mandi.bardanaKg > 0) addLine(`Bardana Kaat: -${mandi.bardanaKg} kg`, COMMANDS.ALIGN_LEFT);
+    if (mandi.mazdooriKg > 0) addLine(`Mazdoori:     -${mandi.mazdooriKg} kg`, COMMANDS.ALIGN_LEFT);
+    if (mandi.kaatKg > 0) addLine(`Kaat:         -${mandi.kaatKg} kg`, COMMANDS.ALIGN_LEFT);
+    addLine(`Baqaya Wazan:  ${mandi.baqayaKg} kg`, COMMANDS.ALIGN_LEFT);
+    addLine(`Saafi Wazan:   ${mandi.saafiStr}`, COMMANDS.ALIGN_LEFT);
+    addLine('--------------------------------', COMMANDS.ALIGN_LEFT);
+  }
+
   const totalStr = `Grand Total  Rs. ${invoice.total.toFixed(2)}`;
   plainLines.push(`[BOLD, RIGHT] ${totalStr}`);
   byteArrays.push(COMMANDS.ALIGN_RIGHT);
@@ -180,6 +196,10 @@ export function generateThermalReceipt(
 
   const isCredit = (invoice as any).paymentMethod === 'credit' || (invoice as any).isCreditSale;
   if (isCredit) {
+    if (mandi?.paidNow > 0) {
+      addLine(`Paid Now:      Rs. ${Number(mandi.paidNow).toFixed(0)}`, COMMANDS.ALIGN_LEFT);
+      addLine(`To Khata:      Rs. ${Number(mandi.remainingToKhata || 0).toFixed(0)}`, COMMANDS.ALIGN_LEFT);
+    }
     addLine('--------------------------------', COMMANDS.ALIGN_CENTER);
     addLine('*** SALE ON CREDIT / UNPAID ***', COMMANDS.ALIGN_CENTER);
     if ((invoice as any).customerBalance !== undefined) {
@@ -240,6 +260,7 @@ export function generateThermalSlipHTML(
 
   const totalQty = items.reduce((sum, it) => sum + (it.quantity || 1), 0);
   const taxId = (business as any).taxNumber || (business as any).ntnNumber || (business as any).gstin || '';
+  const mandi = (invoice as any).mandiDetails;
 
   const itemsRows = items.map(item => `
     <tr>
@@ -401,6 +422,7 @@ export function generateThermalSlipHTML(
             <div class="meta-col-right">
               <div>Order No:</div>
               <div style="font-weight: 800; font-size: ${is58mm ? '10px' : '11px'};">#${orderNumber}</div>
+              ${mandi?.serialNumber ? `<div style="font-weight: 800; font-size: ${is58mm ? '10px' : '11px'};">Serial #: ${mandi.serialNumber}</div>` : ''}
               ${isFoodBiz ? `
                 <div style="margin-top: 2px;">Order: ${orderType}</div>
                 ${tableNo ? `<div>Table: ${tableNo}</div>` : ''}
@@ -448,10 +470,26 @@ export function generateThermalSlipHTML(
           </div>` : ''}
 
           <!-- Grand Total -->
+          ${mandi && (mandi.kaantaKg > 0 || mandi.bags > 0 || mandi.baqayaKg > 0) ? `
+          <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 4px 0; margin: 4px 0; font-size: ${is58mm ? '10.5px' : '11.5px'};">
+            ${mandi.bags > 0 ? `<div class="summary-sub-row"><span>Tadaad Bori (${mandi.bagType === 'plastic' ? 'Plastic' : 'Jute'})</span><span><strong>${mandi.bags}</strong></span></div>` : ''}
+            <div class="summary-sub-row"><span>Kaanta Weight</span><span>${mandi.kaantaKg} kg</span></div>
+            ${mandi.bardanaKg > 0 ? `<div class="summary-sub-row"><span>Bardana Kaat</span><span>-${mandi.bardanaKg} kg</span></div>` : ''}
+            ${mandi.mazdooriKg > 0 ? `<div class="summary-sub-row"><span>Mazdoori</span><span>-${mandi.mazdooriKg} kg</span></div>` : ''}
+            ${mandi.kaatKg > 0 ? `<div class="summary-sub-row"><span>Kaat</span><span>-${mandi.kaatKg} kg</span></div>` : ''}
+            <div class="summary-sub-row" style="font-weight: 800; border-top: 1px dotted #000; padding-top: 2px; margin-top: 2px;"><span>Baqaya Weight</span><span>${mandi.baqayaKg} kg</span></div>
+            <div class="summary-sub-row" style="font-weight: 900;"><span>Saafi Weight</span><span>${mandi.saafiStr}</span></div>
+          </div>` : ''}
+
           <div class="grand-total-row">
             <span>Grand Total</span>
             <span>Rs. ${invoice.total.toFixed(2)}</span>
           </div>
+
+          ${mandi?.paidNow > 0 && ((invoice as any).paymentMethod === 'credit' || (invoice as any).isCreditSale) ? `
+          <div class="summary-sub-row"><span>Paid Now (Cash)</span><span>Rs. ${Number(mandi.paidNow).toFixed(2)}</span></div>
+          <div class="summary-sub-row" style="font-weight: 800;"><span>Remaining to Khata</span><span>Rs. ${Number(mandi.remainingToKhata || 0).toFixed(2)}</span></div>
+          ` : ''}
 
           ${((invoice as any).paymentMethod === 'credit' || (invoice as any).isCreditSale) ? `
           <div style="background: #000; color: #fff; font-weight: 900; text-align: center; padding: 4px; margin: 5px 0; font-size: ${is58mm ? '11px' : '13px'}; letter-spacing: 0.5px;">
