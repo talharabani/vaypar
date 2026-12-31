@@ -127,8 +127,7 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
           { label: 'Create Bill', icon: 'receipt-outline', route: '/bills' },
-          { label: 'Buy Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
-          { label: 'Products', icon: 'layers-outline', route: '/products' },
+          { label: 'Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
           { label: 'Khata / Peshgi', icon: 'book-outline', route: '/commission/khata' },
           { label: 'Payables (Dena)', icon: 'cash-outline', route: '/commission/payables' },
           { label: 'Reports', icon: 'bar-chart-outline', route: '/commission/reports' },

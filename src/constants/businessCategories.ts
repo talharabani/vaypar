@@ -491,7 +491,6 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
       'index',
       'bills',
       'commission-lots',
-      'products',
       'commission-khata',
       'commission-payables',
       'commission-reports',

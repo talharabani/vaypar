@@ -4019,9 +4019,22 @@ export default function BillsScreen() {
           <Card style={[styles.pickerContainer, { backgroundColor: theme.backgroundElement }]}>
             <View style={styles.pickerHeader}>
               <Text style={[styles.pickerTitle, { color: theme.text }]}>Select Product</Text>
-              <TouchableOpacity onPress={() => setProductPickerVisible(false)}>
-                <Ionicons name="close" size={24} color={theme.text} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {categoryId === 'commission_shop' && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setProductPickerVisible(false);
+                      router.push('/commission/lots' as any);
+                    }}
+                    style={{ backgroundColor: theme.primary + '18', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: theme.primary }}>+ Stock / Maal</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={() => setProductPickerVisible(false)}>
+                  <Ionicons name="close" size={24} color={theme.text} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Inline Search Product */}
@@ -4160,8 +4173,21 @@ export default function BillsScreen() {
                   <View style={styles.emptyState}>
                     <Ionicons name="cube-outline" size={40} color={theme.textSecondary + '60'} />
                     <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                      No products found. Add them first in the Products tab.
+                      {categoryId === 'commission_shop'
+                        ? 'No stock items found. Add stock in Stock / Maal.'
+                        : 'No products found. Add them first in the Products tab.'}
                     </Text>
+                    {categoryId === 'commission_shop' && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setProductPickerVisible(false);
+                          router.push('/commission/lots' as any);
+                        }}
+                        style={{ marginTop: 10, backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+                      >
+                        <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>Go to Stock / Maal</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 }
                 renderItem={({ item }) => {
