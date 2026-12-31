@@ -305,7 +305,7 @@ export function ReceiptModal({ visible, invoice, items, onClose, onExchangeRetur
           style={[
             styles.container,
             { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-            isCommissionShop && Platform.OS === 'web' && { maxWidth: 980, width: '96%', height: '94vh', maxHeight: '94vh' },
+            isCommissionShop && Platform.OS === 'web' && { maxWidth: 980, width: '96%', height: '96vh', maxHeight: '96vh', padding: 14 },
           ]}
         >
           

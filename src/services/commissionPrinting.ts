@@ -124,51 +124,51 @@ function generateUrduMandiTemplateHTML(params: {
     body {
       font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, sans-serif;
       margin: 0;
-      padding: 18px;
+      padding: 6px 10px;
       background: #F3F4F6;
       color: #111827;
       direction: rtl;
     }
     .pad {
-      max-width: 760px;
+      max-width: 820px;
       margin: 0 auto;
       background: #FFFFFF;
       border: 2px solid #166534;
       border-radius: 10px;
       overflow: hidden;
       position: relative;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
     }
     .top-banner {
       position: relative;
-      padding: 18px 22px 16px 22px;
-      border-bottom: 3px solid #15803D;
+      padding: 8px 16px 8px 16px;
+      border-bottom: 2.5px solid #15803D;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
+      align-items: center;
+      gap: 12px;
       background: linear-gradient(135deg, #FFFFFF 55%, #F0FDF4 100%);
       overflow: hidden;
     }
     .corner-art {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: linear-gradient(135deg, #84CC16 0%, #16A34A 55%, #14532D 100%);
-      padding: 12px 18px 16px 16px;
-      border-bottom-right-radius: 60px;
-      border-top-left-radius: 10px;
-      box-shadow: 0 4px 14px rgba(21,128,61,0.28);
+      padding: 8px 14px 10px 12px;
+      border-bottom-right-radius: 44px;
+      border-top-left-radius: 8px;
+      box-shadow: 0 3px 10px rgba(21,128,61,0.24);
       border: 2px solid #DCFCE7;
     }
     .emblem {
-      width: 54px;
-      height: 54px;
+      width: 40px;
+      height: 40px;
       border-radius: 50%;
       background: #FFFFFF;
-      border: 2.5px solid #FEF08A;
+      border: 2px solid #FEF08A;
       overflow: hidden;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
       flex-shrink: 0;
     }
     .emblem img {
@@ -179,50 +179,51 @@ function generateUrduMandiTemplateHTML(params: {
     }
     .biz-block { flex: 1; text-align: right; }
     .biz-name {
-      font-size: 27px;
+      font-size: 20px;
       font-weight: 800;
       color: #B91C1C;
-      line-height: 1.65;
+      line-height: 1.35;
       margin: 0;
     }
     .biz-sub {
-      font-size: 13.5px;
+      font-size: 11.5px;
       font-weight: 700;
       color: #166534;
-      line-height: 1.7;
-      margin-top: 2px;
+      line-height: 1.4;
+      margin-top: 1px;
     }
     .prop-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      font-size: 12.5px;
-      line-height: 1.7;
-      margin-top: 4px;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      margin-top: 2px;
       color: #1F2937;
     }
     .address-pill {
-      margin-top: 8px;
+      margin-top: 3px;
       background: #14532D;
       color: #FFFFFF;
-      padding: 5px 16px;
-      border-radius: 20px;
-      font-size: 12px;
+      padding: 2px 12px;
+      border-radius: 16px;
+      font-size: 11px;
       font-weight: 700;
-      line-height: 1.6;
+      line-height: 1.4;
       display: inline-block;
     }
     .meta-bar {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px 20px;
-      padding: 12px 22px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px 12px;
+      padding: 6px 16px;
       background: #F9FAFB;
       border-bottom: 1.5px solid #D1D5DB;
-      font-size: 13.5px;
-      line-height: 1.7;
+      font-size: 12px;
+      line-height: 1.45;
     }
-    .meta-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #9CA3AF; padding-bottom: 3px; }
+    .meta-item { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px dotted #9CA3AF; padding-bottom: 2px; }
     .meta-label { font-weight: 700; color: #374151; }
     .meta-val { font-weight: 800; color: #111827; }
     .watermark {
@@ -230,14 +231,14 @@ function generateUrduMandiTemplateHTML(params: {
       top: 58%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 190px;
-      height: 190px;
+      width: 150px;
+      height: 150px;
       border-radius: 50%;
       overflow: hidden;
-      opacity: 0.06;
+      opacity: 0.055;
       pointer-events: none;
       user-select: none;
-      border: 3px solid #166534;
+      border: 2px solid #166534;
     }
     .watermark img {
       width: 100%;
@@ -245,19 +246,19 @@ function generateUrduMandiTemplateHTML(params: {
       object-fit: cover;
       filter: grayscale(30%);
     }
-    .content { padding: 16px 22px 20px 22px; position: relative; z-index: 1; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.75; }
+    .content { padding: 8px 16px 10px 16px; position: relative; z-index: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.42; }
     th {
       background: #1F2937;
       color: #FFFFFF;
-      padding: 9px 12px;
+      padding: 5px 10px;
       text-align: right;
       font-weight: 700;
     }
     th.val-col { text-align: left; }
     td {
       border-bottom: 1px solid #E5E7EB;
-      padding: 8px 12px;
+      padding: 3.5px 10px;
       color: #111827;
     }
     tbody tr:nth-child(even) { background: #FAFAFA; }
@@ -269,7 +270,7 @@ function generateUrduMandiTemplateHTML(params: {
     }
     tr.highlight td { background: #ECFDF5; font-weight: 800; color: #065F46; }
     .total-strip {
-      margin-top: 12px;
+      margin-top: 8px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -281,25 +282,25 @@ function generateUrduMandiTemplateHTML(params: {
     .total-badge {
       background: #DC2626;
       color: #FFFFFF;
-      padding: 10px 20px;
-      font-size: 16px;
+      padding: 6px 16px;
+      font-size: 14px;
       font-weight: 800;
     }
     .total-val {
-      padding: 10px 20px;
-      font-size: 19px;
+      padding: 6px 16px;
+      font-size: 16px;
       font-weight: 900;
       color: #991B1B;
       font-family: 'Inter', Tahoma, sans-serif;
       direction: ltr;
     }
     .footer-note {
-      margin-top: 12px;
-      font-size: 11.5px;
+      margin-top: 6px;
+      font-size: 10.5px;
       color: #6B7280;
       text-align: center;
       border-top: 1px dashed #D1D5DB;
-      padding-top: 8px;
+      padding-top: 4px;
     }
     @media print {
       body { background: #FFFFFF; padding: 0; }

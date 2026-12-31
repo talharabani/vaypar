@@ -126,10 +126,10 @@ export function SidebarDrawer({ visible, onClose }: SidebarDrawerProps) {
       case 'commission_shop':
         return [
           { label: 'Dashboard', icon: 'home-outline', route: '/' },
-          { label: 'Create Bill', icon: 'receipt-outline', route: '/bills' },
-          { label: 'Stock / Maal', icon: 'cube-outline', route: '/commission/lots' },
-          { label: 'Khata / Peshgi', icon: 'book-outline', route: '/commission/khata' },
-          { label: 'Payables (Dena)', icon: 'cash-outline', route: '/commission/payables' },
+          { label: 'POS', icon: 'receipt-outline', route: '/bills' },
+          { label: 'Stock', icon: 'cube-outline', route: '/commission/lots' },
+          { label: 'Khata', icon: 'book-outline', route: '/commission/khata' },
+          { label: 'Payables', icon: 'cash-outline', route: '/commission/payables' },
           { label: 'Reports', icon: 'bar-chart-outline', route: '/commission/reports' },
           { label: 'Expenses Tracker', icon: 'wallet-outline', route: '/expenses' },
           { label: 'Staff Roster', icon: 'people-outline', route: '/staff' },

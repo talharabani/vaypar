@@ -73,9 +73,9 @@ const TAB_CONFIG: Record<NavTab, {
   returns:    { name: 'returns',          title: 'Exchange & Refund', label: 'Exchange & Refund', icon: 'repeat-outline',        iconFocused: 'repeat',           hideFromRoles: ['kitchen','cook'] },
   'services-pos': { name: 'services-pos', title: 'Personalized Services', label: 'Custom Services', icon: 'sparkles-outline',   iconFocused: 'sparkles',         hideFromRoles: ['kitchen','cook'] },
   'commission-pos':      { name: 'commission/index',    title: 'Parchi / Sale',      label: 'Parchi / Sale',   icon: 'receipt-outline',   iconFocused: 'receipt',   hideFromRoles: ['kitchen','cook'] },
-  'commission-lots':     { name: 'commission/lots',     title: 'Stock / Maal',       label: 'Stock / Maal',    icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
+  'commission-lots':     { name: 'commission/lots',     title: 'Stock',              label: 'Stock',           icon: 'cube-outline',      iconFocused: 'cube',      hideFromRoles: ['kitchen','cook'] },
   'commission-khata':    { name: 'commission/khata',    title: 'Khata',              label: 'Khata',           icon: 'book-outline',      iconFocused: 'book',      hideFromRoles: ['kitchen','cook'] },
-  'commission-payables': { name: 'commission/payables', title: 'Payables (Dena)',    label: 'Payables (Dena)', icon: 'cash-outline',      iconFocused: 'cash',      hideFromRoles: ['kitchen','cook','cashier'] },
+  'commission-payables': { name: 'commission/payables', title: 'Payables',           label: 'Payables',        icon: 'cash-outline',      iconFocused: 'cash',      hideFromRoles: ['kitchen','cook','cashier'] },
   'commission-reports':  { name: 'commission/reports',  title: 'Reports',            label: 'Reports',         icon: 'bar-chart-outline', iconFocused: 'bar-chart', hideFromRoles: ['kitchen','cook','cashier'] },
   'commission-settings': { name: 'commission/settings', title: 'Aarhat Settings',    label: 'Aarhat Settings', icon: 'leaf-outline',      iconFocused: 'leaf',      hideFromRoles: ['kitchen','cook','cashier'] },
 };
