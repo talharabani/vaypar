@@ -15,6 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
+import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../hooks/use-theme';
 import * as commissionDb from '../../services/commissionDb';
 import type {
@@ -62,6 +63,7 @@ export function LotsAndProductsTab({
   initialAction?: string;
 }) {
   const { user } = useAuth();
+  const { products: dbProducts, addProduct, editProduct, refreshData } = useDatabase();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -293,6 +295,34 @@ export function LotsAndProductsTab({
         vehicleNumber: vehicleNo.trim(),
         notes: notes.trim(),
       });
+
+      // Sync purchased stock into Products / Inventory catalog (sqlite.products)
+      try {
+        const addedKg = Number((calc.baqayaGrams / 1000).toFixed(2));
+        const rateRs = Math.round(ratePaisa / 100);
+        const existingDbProd = dbProducts.find(
+          (p) => p.name.trim().toLowerCase() === product.name.trim().toLowerCase()
+        );
+        if (existingDbProd) {
+          await editProduct(
+            existingDbProd.id,
+            existingDbProd.name,
+            existingDbProd.price > 0 ? existingDbProd.price : rateRs,
+            Number(((existingDbProd.quantity || 0) + addedKg).toFixed(2)),
+            existingDbProd.category || 'Grain',
+            existingDbProd.lowStockThreshold ?? 5,
+            rateRs > 0 ? rateRs : (existingDbProd.purchasePrice ?? undefined),
+            existingDbProd.boxLocation ?? undefined,
+            existingDbProd.listOnStore ?? undefined,
+            existingDbProd.unit || 'kg'
+          );
+        } else {
+          await addProduct(product.name, rateRs, addedKg, 'Grain', 5, rateRs, undefined, 0, 'kg');
+        }
+        await refreshData();
+      } catch (syncErr) {
+        console.warn('[Stock] Could not mirror to sqlite products:', syncErr);
+      }
 
       const paidPaisa = Math.max(0, toPaisa(parseFloat(paidNow || '0')));
       // If Farmer/Zamindar & purchase total > 0, credit Farmer Khata (and record Paid Now if > 0)
