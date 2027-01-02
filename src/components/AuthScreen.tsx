@@ -608,11 +608,23 @@ export function AuthScreen() {
           password: data.password,
         });
         if (suErr) {
-          if (suErr.message.toLowerCase().includes('already registered')) {
+          const msgLower = (suErr.message || '').toLowerCase();
+          if (msgLower.includes('already registered')) {
             throw new Error('This email is already registered. Please sign in instead.');
           }
-          if (suErr.message.toLowerCase().includes('rate limit')) {
+          if (msgLower.includes('rate limit')) {
             throw new Error('Supabase email limit exceeded (max 3 emails/hour on free tier). Please check your Spam/Junk folder or wait before retrying.');
+          }
+          // If Supabase returns 500 (trigger/SMTP error), fall back to local-first verification so user is never blocked
+          if ((suErr as any).status >= 500 || msgLower.includes('database error') || msgLower.includes('sending confirmation')) {
+            console.warn('[Auth] Supabase signup 500, falling back to local verification:', suErr.message);
+            const result = await sendEmailOtp(data.email.trim(), 'signup');
+            setEmailNotification({ email: data.email.trim(), code: result.code });
+            setResendCountdown(60);
+            setOtpCode('');
+            setWizardStep(2);
+            setInfoMessage(`Cloud server returned 500 (${suErr.message}). Using local verification code instead.`);
+            return;
           }
           throw suErr;
         }
