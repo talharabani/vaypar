@@ -18,6 +18,7 @@ import {
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { CommissionSettingsPanel } from '../components/commission/CommissionSettingsPanel';
+import { generateTotpCode, getOwnerTotpSecret, getOwnerTotpUri, getTotpSecondsRemaining } from '../services/totp';
 import { Input } from '../components/Input';
 import { LogoUploader } from '../components/LogoUploader';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -116,6 +117,16 @@ export default function SettingsScreen() {
 
   const [updating, setUpdating] = useState(false);
   const [updateSuccess, setUpdateSuccess] = useState(false);
+  const [totpNow, setTotpNow] = useState(() => generateTotpCode());
+  const [totpSecs, setTotpSecs] = useState(() => getTotpSecondsRemaining());
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setTotpNow(generateTotpCode());
+      setTotpSecs(getTotpSecondsRemaining());
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   // Sync profile inputs when user state hydrates or updates
   useEffect(() => {
@@ -562,6 +573,37 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </Card>
+
+        {/* Owner Google Authenticator (TOTP) Card */}
+        {user?.role === 'owner' && (
+          <Card style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Owner Access Control (Google Authenticator)</Text>
+            <Text style={[styles.sectionSub, { color: theme.textSecondary, marginBottom: 12 }]}>
+              Scan this QR code in Google Authenticator on your phone. Every Login or New Business Signup requires the rotating 6-digit code.
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
+              {Platform.OS === 'web' && (
+                <View style={{ backgroundColor: '#FFF', padding: 8, borderRadius: 12, borderWidth: 1, borderColor: theme.border }}>
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(getOwnerTotpUri(user?.email || 'Owner'))}`}
+                    alt="Google Authenticator QR"
+                    style={{ width: 140, height: 140, display: 'block' }}
+                  />
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 220, gap: 8 }}>
+                <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 10 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>LIVE 6-DIGIT CODE ({totpSecs}s)</Text>
+                  <Text style={{ fontSize: 24, fontWeight: '900', color: theme.primary, letterSpacing: 5, marginTop: 2 }}>{totpNow}</Text>
+                </View>
+                <View style={{ backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 10 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary }}>MANUAL SETUP KEY (BASE32)</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text, marginTop: 2 }} selectable>{getOwnerTotpSecret()}</Text>
+                </View>
+              </View>
+            </View>
+          </Card>
+        )}
 
         {categoryId === 'commission_shop' && (
           <View style={{ marginBottom: 16 }}>

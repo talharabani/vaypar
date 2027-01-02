@@ -25,6 +25,7 @@ import {
 } from '../constants/businessCategories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/use-theme';
+import { verifyTotpCode } from '../services/totp';
 import { supabase, isSupabaseConfigured } from '../services/supabase';
 import { sendEmailOtp, verifyEmailOtpCode } from '../services/emailOtp';
 import * as sqlite from '../services/sqlite';
@@ -225,7 +226,8 @@ export function AuthScreen() {
   const [authView, setAuthView] = useState<'login' | 'verify_email' | 'forgot' | 'pin' | 'setup_pin' | 'wizard'>('login');
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [selectedCategory, setSelectedCategory] = useState<BusinessCategoryId>('restaurant');
-  const [activeGroup, setActiveGroup] = useState(CATEGORY_GROUPS[0]);
+  const [activeGroup, setActiveGroup] = useState('All');
+  const [ownerAuthCode, setOwnerAuthCode] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
@@ -316,10 +318,14 @@ export function AuthScreen() {
   // Left panel image
   const heroImg = CAT_IMAGES[selectedCategory] || GROUP_HERO[activeGroup] || GROUP_HERO['Food & Beverage'];
 
-  // Handle Login with Strict Email Verification Enforcement
+  // Handle Login with Owner Authenticator + Strict Email Verification Enforcement
   const onLogin = async (data: LoginFormData) => {
     setError('');
     setInfoMessage('');
+    if (!verifyTotpCode(ownerAuthCode)) {
+      setError('Invalid Owner Authenticator Code. Enter the 6-digit code from Google Authenticator.');
+      return;
+    }
     setLoading(true);
     try {
       if (rememberMe) {
@@ -599,6 +605,10 @@ export function AuthScreen() {
   // Handle Sign-Up Step 1 Next (Creates Supabase user & sends verification email)
   const onStep1Next = async (data: Step1Data) => {
     setError('');
+    if (!verifyTotpCode(ownerAuthCode)) {
+      setError('Invalid Owner Authenticator Code. Ask the Owner for the 6-digit Google Authenticator code.');
+      return;
+    }
     setSignupTempData(data);
     setLoading(true);
     try {
@@ -615,15 +625,11 @@ export function AuthScreen() {
           if (msgLower.includes('rate limit')) {
             throw new Error('Supabase email limit exceeded (max 3 emails/hour on free tier). Please check your Spam/Junk folder or wait before retrying.');
           }
-          // If Supabase returns 500 (trigger/SMTP error), fall back to local-first verification so user is never blocked
+          // Owner Authenticator already verified -> skip email OTP friction when Supabase returns 500
           if ((suErr as any).status >= 500 || msgLower.includes('database error') || msgLower.includes('sending confirmation')) {
-            console.warn('[Auth] Supabase signup 500, falling back to local verification:', suErr.message);
-            const result = await sendEmailOtp(data.email.trim(), 'signup');
-            setEmailNotification({ email: data.email.trim(), code: result.code });
-            setResendCountdown(60);
-            setOtpCode(result.code);
-            setWizardStep(2);
-            setInfoMessage(`Local verification code: ${result.code} (auto-filled — tap Verify to continue)`);
+            console.warn('[Auth] Supabase signup 500, Owner Authenticator verified -> proceeding to Step 3:', suErr.message);
+            setWizardStep(3);
+            setInfoMessage('Owner Authenticator verified! Choose your business category.');
             return;
           }
           throw suErr;
@@ -974,6 +980,23 @@ export function AuthScreen() {
                     }
                   }}
                 />
+
+                {/* Owner Authenticator Code (6-digit TOTP) */}
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Owner Authenticator Code (6-digit)</Text>
+                  <View style={[styles.inputBox, { backgroundColor: '#F7F8FA', borderColor: '#E4E6EB' }]}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color={theme.textSecondary} style={{ marginRight: 10 }} />
+                    <TextInput
+                      style={[styles.textInput, { color: theme.text, letterSpacing: 4, fontWeight: '700' }]}
+                      placeholder="6-digit Google Authenticator code"
+                      placeholderTextColor="#9EA4B0"
+                      value={ownerAuthCode}
+                      onChangeText={(t) => setOwnerAuthCode(t.replace(/[^\d]/g, '').slice(0, 6))}
+                      keyboardType="numeric"
+                      maxLength={6}
+                    />
+                  </View>
+                </View>
 
                 {/* Remember Me & Options Row */}
                 <View style={styles.optionsRow}>
@@ -1722,8 +1745,25 @@ export function AuthScreen() {
                   theme={theme}
                 />
 
+                {/* Owner Authenticator Code (6-digit TOTP) */}
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Owner Authenticator Code (6-digit)</Text>
+                  <View style={[styles.inputBox, { backgroundColor: '#F7F8FA', borderColor: '#E4E6EB' }]}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color={theme.textSecondary} style={{ marginRight: 10 }} />
+                    <TextInput
+                      style={[styles.textInput, { color: theme.text, letterSpacing: 4, fontWeight: '700' }]}
+                      placeholder="Ask Owner for 6-digit Authenticator code"
+                      placeholderTextColor="#9EA4B0"
+                      value={ownerAuthCode}
+                      onChangeText={(t) => setOwnerAuthCode(t.replace(/[^\d]/g, '').slice(0, 6))}
+                      keyboardType="numeric"
+                      maxLength={6}
+                    />
+                  </View>
+                </View>
+
                 <PrimaryButton
-                  label="Send Verification Code →"
+                  label="Continue →"
                   loading={loading}
                   onPress={handleStep1Submit(onStep1Next)}
                   theme={theme}
@@ -2079,11 +2119,32 @@ function CategoryPicker({
   onGroupChange: (g: string) => void;
   theme: any;
 }) {
-  const filtered = BUSINESS_CATEGORIES.filter(c => c.group === activeGroup);
+  const [catSearch, setCatSearch] = useState('');
+  const q = catSearch.trim().toLowerCase();
+  const baseList = activeGroup === 'All'
+    ? [...BUSINESS_CATEGORIES].sort((a, b) => a.label.localeCompare(b.label))
+    : BUSINESS_CATEGORIES.filter(c => c.group === activeGroup);
+  const filtered = q
+    ? BUSINESS_CATEGORIES.filter(c =>
+        c.label.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.group.toLowerCase().includes(q)
+      )
+    : baseList;
   const scrollRef = useRef<ScrollView>(null);
 
   return (
     <View style={{ marginBottom: 16 }}>
+      <View style={[styles.inputBox, { backgroundColor: '#F7F8FA', borderColor: '#E4E6EB', marginBottom: 10 }]}>
+        <Ionicons name="search-outline" size={16} color="#9EA4B0" style={{ marginRight: 8 }} />
+        <TextInput
+          style={[styles.textInput, { color: theme.text }]}
+          placeholder="Search business category (e.g. Commission, Grocery)..."
+          placeholderTextColor="#9EA4B0"
+          value={catSearch}
+          onChangeText={setCatSearch}
+        />
+      </View>
       {/* Group tabs */}
       <ScrollView
         ref={scrollRef}
@@ -2092,7 +2153,7 @@ function CategoryPicker({
         style={styles.groupScroll}
         contentContainerStyle={styles.groupScrollContent}
       >
-        {CATEGORY_GROUPS.map(g => {
+        {['All', ...CATEGORY_GROUPS].map(g => {
           const isActive = activeGroup === g;
           return (
             <Pressable
