@@ -1,7 +1,7 @@
 // Pure TypeScript RFC 6238 TOTP (Google Authenticator compatible, 30s period, 6 digits, SHA-1)
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const DEFAULT_OWNER_SECRET = 'VAYPAROWNER7X9K2M4Q8Z3P5W6N8R2T4';
+const DEFAULT_OWNER_SECRET = 'VAYPAROWNER7X5K2M4Q3Z3P5W6N7R2T4';
 
 export function getOwnerTotpSecret(): string {
   const envSecret = process.env.EXPO_PUBLIC_OWNER_TOTP_SECRET;
