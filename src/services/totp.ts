@@ -163,6 +163,62 @@ export function verifyTotpCode(inputCode: string, secretBase32 = getOwnerTotpSec
   return false;
 }
 
+async function fetchServerTimeMs(): Promise<number | null> {
+  const candidates: string[] = [];
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    candidates.push(window.location.origin);
+  }
+  const supaUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (supaUrl) {
+    candidates.push(`${supaUrl.replace(/\/$/, '')}/auth/v1/health`);
+  }
+
+  for (const url of candidates) {
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      const res = await fetch(url, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: controller?.signal,
+      });
+      if (timer) clearTimeout(timer);
+      const dateHeader = res.headers.get('date');
+      if (dateHeader) {
+        const parsed = Date.parse(dateHeader);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+    } catch {
+      // Try next time source
+    }
+  }
+  return null;
+}
+
+export async function verifyTotpCodeAsync(
+  inputCode: string,
+  secretBase32 = getOwnerTotpSecret(),
+): Promise<{ valid: boolean; source: 'local' | 'server' | 'none' }> {
+  const clean = (inputCode || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(clean)) return { valid: false, source: 'none' };
+
+  if (verifyTotpCode(clean, secretBase32, Date.now())) {
+    return { valid: true, source: 'local' };
+  }
+
+  // Fallback to server UTC time in case the user's device clock/year is skewed
+  const serverNow = await fetchServerTimeMs();
+  if (serverNow !== null) {
+    for (const offset of [-2, -1, 0, 1, 2]) {
+      if (generateTotpCode(secretBase32, offset, serverNow) === clean) {
+        return { valid: true, source: 'server' };
+      }
+    }
+  }
+
+  return { valid: false, source: 'none' };
+}
+
 export function getTotpSecondsRemaining(nowMs = Date.now()): number {
   return 30 - (Math.floor(nowMs / 1000) % 30);
 }

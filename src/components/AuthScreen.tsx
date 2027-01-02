@@ -6,7 +6,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -25,7 +27,7 @@ import {
 } from '../constants/businessCategories';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/use-theme';
-import { verifyTotpCode } from '../services/totp';
+import { verifyTotpCodeAsync } from '../services/totp';
 import { supabase, isSupabaseConfigured } from '../services/supabase';
 import { sendEmailOtp, verifyEmailOtpCode } from '../services/emailOtp';
 import * as sqlite from '../services/sqlite';
@@ -228,6 +230,12 @@ export function AuthScreen() {
   const [selectedCategory, setSelectedCategory] = useState<BusinessCategoryId>('restaurant');
   const [activeGroup, setActiveGroup] = useState('All');
   const [ownerAuthCode, setOwnerAuthCode] = useState('');
+  const formScrollRef = useRef<ScrollView>(null);
+  const [ownerVerifyModal, setOwnerVerifyModal] = useState<{
+    visible: boolean;
+    status: 'verifying' | 'success' | 'error';
+    message: string;
+  }>({ visible: false, status: 'verifying', message: '' });
   const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
@@ -235,6 +243,12 @@ export function AuthScreen() {
   const [signupTempData, setSignupTempData] = useState<Step1Data | null>(null);
   const [tablesCount, setTablesCount] = useState('6');
   const [enableTrials, setEnableTrials] = useState(true);
+
+  useEffect(() => {
+    if (error) {
+      formScrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  }, [error]);
   const [stockThreshold, setStockThreshold] = useState('10');
 
   // Country code selector for phone
@@ -318,14 +332,52 @@ export function AuthScreen() {
   // Left panel image
   const heroImg = CAT_IMAGES[selectedCategory] || GROUP_HERO[activeGroup] || GROUP_HERO['Food & Beverage'];
 
+  // Verify Owner Authenticator Code with animated modal (Processing -> Tick / Cross)
+  const verifyOwnerCodeWithModal = async (): Promise<boolean> => {
+    const clean = ownerAuthCode.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(clean)) {
+      setOwnerVerifyModal({
+        visible: true,
+        status: 'error',
+        message: 'Please enter the 6-digit Owner Authenticator code first.',
+      });
+      return false;
+    }
+
+    setOwnerVerifyModal({
+      visible: true,
+      status: 'verifying',
+      message: 'Checking 6-digit Google Authenticator code...',
+    });
+
+    const minDelay = new Promise(resolve => setTimeout(resolve, 550));
+    const [result] = await Promise.all([verifyTotpCodeAsync(clean), minDelay]);
+
+    if (!result.valid) {
+      setOwnerVerifyModal({
+        visible: true,
+        status: 'error',
+        message: 'Invalid Owner Authenticator Code. Ask the Owner for the current 6-digit Google Authenticator code and try again.',
+      });
+      return false;
+    }
+
+    setOwnerVerifyModal({
+      visible: true,
+      status: 'success',
+      message: 'Owner Authenticator verified! Continuing...',
+    });
+    await new Promise(resolve => setTimeout(resolve, 750));
+    setOwnerVerifyModal(prev => ({ ...prev, visible: false }));
+    return true;
+  };
+
   // Handle Login with Owner Authenticator + Strict Email Verification Enforcement
   const onLogin = async (data: LoginFormData) => {
     setError('');
     setInfoMessage('');
-    if (!verifyTotpCode(ownerAuthCode)) {
-      setError('Invalid Owner Authenticator Code. Enter the 6-digit code from Google Authenticator.');
-      return;
-    }
+    const ok = await verifyOwnerCodeWithModal();
+    if (!ok) return;
     setLoading(true);
     try {
       if (rememberMe) {
@@ -605,10 +657,8 @@ export function AuthScreen() {
   // Handle Sign-Up Step 1 Next (Creates Supabase user & sends verification email)
   const onStep1Next = async (data: Step1Data) => {
     setError('');
-    if (!verifyTotpCode(ownerAuthCode)) {
-      setError('Invalid Owner Authenticator Code. Ask the Owner for the 6-digit Google Authenticator code.');
-      return;
-    }
+    const ok = await verifyOwnerCodeWithModal();
+    if (!ok) return;
     setSignupTempData(data);
     setLoading(true);
     try {
@@ -800,6 +850,7 @@ export function AuthScreen() {
         {/* ── Right Form Panel ── */}
         <KeyboardAvoidingView style={styles.rightPanel} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
+            ref={formScrollRef}
             contentContainerStyle={[styles.scroll, !isWide && { paddingHorizontal: 20 }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -982,21 +1033,12 @@ export function AuthScreen() {
                 />
 
                 {/* Owner Authenticator Code (6-digit TOTP) */}
-                <View style={{ marginBottom: 14 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Owner Authenticator Code (6-digit)</Text>
-                  <View style={[styles.inputBox, { backgroundColor: '#F7F8FA', borderColor: '#E4E6EB' }]}>
-                    <Ionicons name="shield-checkmark-outline" size={18} color={theme.textSecondary} style={{ marginRight: 10 }} />
-                    <TextInput
-                      style={[styles.textInput, { color: theme.text, letterSpacing: 4, fontWeight: '700' }]}
-                      placeholder="6-digit Google Authenticator code"
-                      placeholderTextColor="#9EA4B0"
-                      value={ownerAuthCode}
-                      onChangeText={(t) => setOwnerAuthCode(t.replace(/[^\d]/g, '').slice(0, 6))}
-                      keyboardType="numeric"
-                      maxLength={6}
-                    />
-                  </View>
-                </View>
+                <OwnerAuthCodeField
+                  value={ownerAuthCode}
+                  onChange={setOwnerAuthCode}
+                  theme={theme}
+                  hint="Enter the 6-digit code from the Owner's Google Authenticator"
+                />
 
                 {/* Remember Me & Options Row */}
                 <View style={styles.optionsRow}>
@@ -1746,21 +1788,12 @@ export function AuthScreen() {
                 />
 
                 {/* Owner Authenticator Code (6-digit TOTP) */}
-                <View style={{ marginBottom: 14 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Owner Authenticator Code (6-digit)</Text>
-                  <View style={[styles.inputBox, { backgroundColor: '#F7F8FA', borderColor: '#E4E6EB' }]}>
-                    <Ionicons name="shield-checkmark-outline" size={18} color={theme.textSecondary} style={{ marginRight: 10 }} />
-                    <TextInput
-                      style={[styles.textInput, { color: theme.text, letterSpacing: 4, fontWeight: '700' }]}
-                      placeholder="Ask Owner for 6-digit Authenticator code"
-                      placeholderTextColor="#9EA4B0"
-                      value={ownerAuthCode}
-                      onChangeText={(t) => setOwnerAuthCode(t.replace(/[^\d]/g, '').slice(0, 6))}
-                      keyboardType="numeric"
-                      maxLength={6}
-                    />
-                  </View>
-                </View>
+                <OwnerAuthCodeField
+                  value={ownerAuthCode}
+                  onChange={setOwnerAuthCode}
+                  theme={theme}
+                  hint="Ask the Owner for the current 6-digit Google Authenticator code"
+                />
 
                 <PrimaryButton
                   label="Continue →"
@@ -2053,6 +2086,13 @@ export function AuthScreen() {
 
           </ScrollView>
         </KeyboardAvoidingView>
+
+        <OwnerAuthVerifyModal
+          visible={ownerVerifyModal.visible}
+          status={ownerVerifyModal.status}
+          message={ownerVerifyModal.message}
+          onClose={() => setOwnerVerifyModal(prev => ({ ...prev, visible: false }))}
+        />
       </View>
   );
 }
@@ -2305,6 +2345,250 @@ function StyledInputField({ control, name, icon, label, placeholder, secureTextE
         {error && <Text style={styles.fieldErr}>{error}</Text>}
       </View>
     )} />
+  );
+}
+
+function OwnerAuthCodeField({
+  value,
+  onChange,
+  theme,
+  hint,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  theme: any;
+  hint?: string;
+}) {
+  const isComplete = value.length === 6;
+
+  const handlePaste = async () => {
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        const text = await navigator.clipboard.readText();
+        const digits = text.replace(/[^0-9]/g, '').slice(0, 6);
+        if (digits) onChange(digits);
+      }
+    } catch (_) {}
+  };
+
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <Text style={[styles.fieldLabel, { color: theme.textSecondary, marginBottom: 0 }]}>
+          Owner Authenticator Code (6-digit)
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: isComplete ? '#16A34A' : '#8C8D94' }}>
+            {value.length}/6
+          </Text>
+          {Platform.OS === 'web' && (
+            <TouchableOpacity onPress={handlePaste} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              <Ionicons name="clipboard-outline" size={13} color="#0958D9" />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#0958D9' }}>Paste</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      <View
+        style={[
+          styles.inputRow,
+          {
+            borderColor: isComplete ? '#22C55E' : '#E4E6EB',
+            backgroundColor: isComplete ? '#F0FDF4' : '#FAFAFA',
+          },
+        ]}
+      >
+        <Ionicons
+          name={isComplete ? 'shield-checkmark' : 'shield-checkmark-outline'}
+          size={18}
+          color={isComplete ? '#16A34A' : theme.textSecondary}
+          style={{ marginRight: 10 }}
+        />
+        <TextInput
+          placeholder="• • • • • •"
+          placeholderTextColor={theme.textSecondary + '65'}
+          value={value}
+          onChangeText={(t) => onChange(t.replace(/[^\d]/g, '').slice(0, 6))}
+          keyboardType="number-pad"
+          maxLength={6}
+          style={[
+            styles.inputTxt,
+            {
+              color: theme.text,
+              letterSpacing: value.length > 0 ? 7 : 4,
+              fontSize: 18,
+              fontWeight: '800',
+            },
+            Platform.OS === 'web' && ({ outlineStyle: 'none' } as any),
+          ]}
+        />
+        {value.length > 0 && (
+          <TouchableOpacity onPress={() => onChange('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons name="close-circle" size={17} color="#9EA4B0" />
+          </TouchableOpacity>
+        )}
+      </View>
+      {!!hint && (
+        <Text style={{ fontSize: 11, color: '#8C8D94', marginTop: 4, marginLeft: 2 }}>
+          {hint}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function OwnerAuthVerifyModal({
+  visible,
+  status,
+  message,
+  onClose,
+}: {
+  visible: boolean;
+  status: 'verifying' | 'success' | 'error';
+  message: string;
+  onClose: () => void;
+}) {
+  const scaleAnim = useRef(new Animated.Value(0.6)).current;
+
+  useEffect(() => {
+    if (!visible) return;
+    scaleAnim.setValue(0.6);
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      friction: 6,
+      tension: 110,
+      useNativeDriver: false,
+    }).start();
+  }, [visible, status, scaleAnim]);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={status === 'error' ? onClose : undefined}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(15, 23, 42, 0.58)',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+        }}
+      >
+        <Animated.View
+          style={{
+            width: '100%',
+            maxWidth: 380,
+            backgroundColor: '#FFFFFF',
+            borderRadius: 24,
+            padding: 28,
+            alignItems: 'center',
+            transform: [{ scale: scaleAnim }],
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 12 },
+            shadowOpacity: 0.22,
+            shadowRadius: 24,
+            elevation: 12,
+          }}
+        >
+          {status === 'verifying' && (
+            <>
+              <View
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 36,
+                  backgroundColor: '#F4F5F7',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 18,
+                  borderWidth: 2,
+                  borderColor: '#E4E6EB',
+                }}
+              >
+                <ActivityIndicator size="large" color="#16171B" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#16171B', textAlign: 'center', marginBottom: 6 }}>
+                Verifying Owner Code
+              </Text>
+              <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 19 }}>
+                {message}
+              </Text>
+            </>
+          )}
+
+          {status === 'success' && (
+            <>
+              <Animated.View
+                style={{
+                  width: 76,
+                  height: 76,
+                  borderRadius: 38,
+                  backgroundColor: '#22C55E',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 18,
+                  transform: [{ scale: scaleAnim }],
+                  shadowColor: '#22C55E',
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.35,
+                  shadowRadius: 12,
+                }}
+              >
+                <Ionicons name="checkmark" size={42} color="#FFFFFF" />
+              </Animated.View>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: '#16A34A', textAlign: 'center', marginBottom: 6 }}>
+                Code Verified!
+              </Text>
+              <Text style={{ fontSize: 13, color: '#475569', textAlign: 'center', lineHeight: 19 }}>
+                {message}
+              </Text>
+            </>
+          )}
+
+          {status === 'error' && (
+            <>
+              <Animated.View
+                style={{
+                  width: 76,
+                  height: 76,
+                  borderRadius: 38,
+                  backgroundColor: '#EF4444',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 18,
+                  transform: [{ scale: scaleAnim }],
+                  shadowColor: '#EF4444',
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.35,
+                  shadowRadius: 12,
+                }}
+              >
+                <Ionicons name="close" size={42} color="#FFFFFF" />
+              </Animated.View>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: '#DC2626', textAlign: 'center', marginBottom: 8 }}>
+                Verification Failed
+              </Text>
+              <Text style={{ fontSize: 13, color: '#475569', textAlign: 'center', lineHeight: 20, marginBottom: 22 }}>
+                {message}
+              </Text>
+              <TouchableOpacity
+                onPress={onClose}
+                activeOpacity={0.85}
+                style={{
+                  width: '100%',
+                  height: 46,
+                  borderRadius: 12,
+                  backgroundColor: '#16171B',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '800', color: '#FFFFFF' }}>Try Again</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </Animated.View>
+      </View>
+    </Modal>
   );
 }
 
