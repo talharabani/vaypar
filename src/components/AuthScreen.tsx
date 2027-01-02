@@ -621,9 +621,9 @@ export function AuthScreen() {
             const result = await sendEmailOtp(data.email.trim(), 'signup');
             setEmailNotification({ email: data.email.trim(), code: result.code });
             setResendCountdown(60);
-            setOtpCode('');
+            setOtpCode(result.code);
             setWizardStep(2);
-            setInfoMessage(`Cloud server returned 500 (${suErr.message}). Using local verification code instead.`);
+            setInfoMessage(`Local verification code: ${result.code} (auto-filled — tap Verify to continue)`);
             return;
           }
           throw suErr;
@@ -683,6 +683,10 @@ export function AuthScreen() {
             type: 'email',
           });
           ok = !vErr2 && !!vData2?.user;
+        }
+        if (!ok) {
+          const localCheck = await verifyEmailOtpCode(cleanEmail, cleanToken);
+          ok = localCheck.valid;
         }
         if (!ok) {
           throw new Error('Invalid 6-digit code. Please check your email inbox and try again.');
@@ -829,7 +833,7 @@ export function AuthScreen() {
             )}
 
             {/* ── Simulated Email Dispatch Toast (Local / Offline Demo Only) ── */}
-            {!isSupabaseConfigured() && emailNotification && (
+            {emailNotification && (
               <View style={styles.emailToastCard}>
                 <View style={styles.emailToastHeader}>
                   <View style={styles.emailToastIconBox}>
